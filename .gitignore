@@ -1,0 +1,16 @@
+.DS_Store
+Thumbs.db
+# Fonts are not redistributed (Audi Type and Arial Narrow licences forbid it); bring your own.
+*.zi
+*.ttf
+*.otf
+*.woff
+*.woff2
+design/renderer/zi.js
+# Compiled Nextion projects embed those fonts; they stay local.
+*.HMI
+*.tft
+# Generated output
+design/bg/
+design/preview/
+design/splash/frames/
