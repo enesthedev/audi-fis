@@ -1,0 +1,70 @@
+﻿[
+    {
+        "page":  "ign",
+        "name":  "ign",
+        "type":  "XFloat",
+        "x":  110,
+        "y":  97,
+        "w":  154,
+        "h":  80,
+        "font":  2,
+        "xcen":  2,
+        "pco":  63488,
+        "bco":  0,
+        "vvs0":  1,
+        "vvs1":  1
+    },
+    {
+        "page":  "ign",
+        "name":  "j0",
+        "type":  "Progress bar",
+        "x":  20,
+        "y":  180,
+        "w":  280,
+        "h":  6,
+        "bco":  24576,
+        "pco":  63488,
+        "map":  "val = (ign - 0) * 100 / 400"
+    },
+    {
+        "page":  "ign",
+        "name":  "dwell",
+        "type":  "XFloat",
+        "x":  195,
+        "y":  243,
+        "w":  69,
+        "h":  35,
+        "font":  1,
+        "xcen":  2,
+        "pco":  63488,
+        "bco":  0,
+        "vvs0":  1,
+        "vvs1":  2
+    },
+    {
+        "page":  "ign",
+        "name":  "map",
+        "type":  "Number",
+        "x":  205,
+        "y":  287,
+        "w":  59,
+        "h":  35,
+        "font":  1,
+        "xcen":  2,
+        "pco":  63488,
+        "bco":  0
+    },
+    {
+        "page":  "ign",
+        "name":  "rpm",
+        "type":  "Number",
+        "x":  186,
+        "y":  331,
+        "w":  78,
+        "h":  35,
+        "font":  1,
+        "xcen":  2,
+        "pco":  63488,
+        "bco":  0
+    }
+]

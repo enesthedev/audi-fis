@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minikss MMI OEM</title>
+<style>
+  @font-face { font-family: "ATX"; src: url("../../audi-type-font/AudiType-ExtendedBold_4.03.ttf"); }
+  @font-face { font-family: "ATX"; src: url("../../audi-type-font/AudiType-CyrGr-ExtendedBold.woff2"); unicode-range: U+0370-03FF; }
+  html, body { margin: 0; background: #000; }
+  svg { display: block; }
+</style>
+<script src="zi.js"></script>
+</head>
+<body>
+<svg id="s" width="320" height="420" viewBox="0 0 320 420" xmlns="http://www.w3.org/2000/svg"></svg>
+<script type="application/json" id="spec"></script>
+<script>
+// Final design, built to be implemented as is in Nextion:
+// - static ink (header, rules, labels, units, icons, gauge scale) is baked into the page background (?bg=1),
+// - live values are Nextion Number/XFloat components drawn here with the real .zi glyphs (zi.js), placed the
+//   way Nextion places them (cell centred in the box height, xcen 0 left / 1 centre / 2 right by advance),
+// - gauges are a Progress Bar (fill) plus, where there is a target, a Slider whose cursor is the target notch.
+// Every component box is exported to #spec, which is the attribute list for the editor.
+// Red #FF0000 = 63488; DIM #630000 = 24576 (gauge track and hairlines only).
+const RED = '#ff0000', BLACK = '#000', DIM = '#630000';
+const C565 = { [RED]: 63488, [BLACK]: 0, [DIM]: 24576 };
+const ML = 20, MR = 300, MID = 160;
+const VAL_R = 264, UNIT_L = 270;           // value box right edge, unit left ink edge
+const HEAD_BASE = 47, RULE_TOP = 60, RULE_BOT = 382, RULE_H = 3;
+const Q = new URLSearchParams(location.search), PAGE = Q.get('p') || 'overview', BG = Q.has('bg');
+const FONT_ID = { 23: 0, 35: 1, 80: 2 };   // Nextion font ids in the project
+
+// sample data, one place (the panel shows whatever the MCU sends)
+const D = { map: 152, bsttgt: 160, oilp: 3.2, oilt: 96, iat: 34, wbo: 0.95, wbotgt: 0.92, lcorr: -3, eth: 30,
+            clt: 88, tps: 42, oilpWarn: 1.0, lim: 3.0, oiltWarn: 140, cltWarn: 115, oilpCold: 4.6, oiltCold: 44, cltCold: 38 };
+// field: label, unit, text of the sample, widest text the box must hold, Nextion type
+const F = {
+  map:    ['Boost Pressure', 'kPa', String(D.map), '888', 'Number'],
+  bsttgt: ['Target', 'kPa', String(D.bsttgt), '888', 'Number'],
+  oilp:   ['Oil Pressure', 'bar', D.oilp.toFixed(1), '8.8', 'XFloat'],
+  oilt:   ['Oil Temp', '°C', String(D.oilt), '888', 'Number'],
+  iat:    ['Intake Temp', '°C', String(D.iat), '-88', 'Number'],
+  wbo:    ['Lambda', 'λ', D.wbo.toFixed(2), '8.88', 'XFloat'],
+  wbotgt: ['Target', 'λ', D.wbotgt.toFixed(2), '8.88', 'XFloat'],
+  // ESP: lcorr = LambdaCorrection*10 -> XFloat, 1 ondalik; iki satirlik etiket degere yer acar
+  lcorr:  ['Short Term\nTrim', '%', '-3.5', '-88.8', 'XFloat'],
+  eth:    ['Ethanol', '%', String(D.eth), '888', 'Number'],
+  clt:    ['Coolant Temp', '°C', String(D.clt), '888', 'Number'],
+  tps:    ['Throttle Pos', '%', String(D.tps), '888', 'Number'],
+  // page_ign (ESP: ign = IgnAngle*10, dwell = dwellTime*100)
+  ign:    ['Ignition', '°', '14.5', '88.8', 'XFloat'],
+  dwell:  ['Dwell', 'ms', '3.20', '8.88', 'XFloat'],
+  rpm:    ['Engine Speed', 'rpm', '6500', '8888', 'Number'],
+  // page_warn live readings
+  wvn:    ['', '', '230', '888', 'Number'], wvx1: ['', '', '11.5', '88.8', 'XFloat'], wvx2: ['', '', '1.10', '8.88', 'XFloat']
+};
+const DATA = {
+  overview: { id: 1, list: ['map', 'oilp', 'oilt', 'iat', 'wbo', 'eth'] },
+  boost:    { id: 2, title: 'BOOST PRESSURE', hero: 'map', rows: ['bsttgt', 'iat', 'oilt'],
+              gauge: { min: 0, max: 250, tgt: D.bsttgt, f: String } },
+  lambda:   { id: 3, title: 'LAMBDA', hero: 'wbo', rows: ['wbotgt', 'lcorr', 'map'],
+              gauge: { min: 0.7, max: 1.3, tgt: D.wbotgt, f: x => x.toFixed(2), scale: 100 } },
+  oiltemp:  { id: 4, title: 'OIL TEMP', hero: 'oilt', rows: ['oilp', 'clt', 'tps'],
+              gauge: { min: 40, max: 150, f: String } },
+  // atesleme avansi 0..40 derece BTDC (x10 gelir), hedef centigi yok
+  ign:      { id: 11, title: 'IGNITION TIMING', hero: 'ign', rows: ['dwell', 'map', 'rpm'],
+              gauge: { min: 0, max: 40, f: String, scale: 10 } }
+};
+const WARN = {
+  knock:    { id: 5, l1: 'KNOCK', l2: 'DETECTED', icon: 'knock' },
+  oiltempe: { id: 6, l1: 'OIL TEMP', l2: 'HIGH', icon: 'oilTemp', name: 'oilt', v: String(D.oiltWarn), u: '°C', wide: '888' },
+  clte:     { id: 7, l1: 'COOLANT TEMP', l2: 'HIGH', icon: 'coolant', name: 'clt', v: String(D.cltWarn), u: '°C', wide: '888' },
+  brake:    { id: 8, l1: 'BRAKE', l2: 'CHECK', icon: 'brake' },
+  oilwarn:  { id: 9, l1: 'OIL PRESSURE', l2: 'LOW', icon: 'oilCan', name: 'oilp', v: D.oilpWarn.toFixed(1), u: 'bar', wide: '8.8',
+              lim: D.lim.toFixed(1) },
+  // warm-up: one-line message, then three live rows instead of one reading
+  // page_warn (id 12): one background per warning code (p0.pic = 72 + wcode), 90s OEM tell-tale style icons (filled)
+  // live reading on page_warn: 3 shared components (wvn Number, wvx1 XFloat .1, wvx2 XFloat .2), right edge fixed (fixR)
+  // so the same boxes serve every warning; the unit is baked next to them
+  w1: { id: 12, l1: 'OVERBOOST', l2: '', icon: 'turbo', name: 'wvn', v: '230', u: 'kPa', wide: '888', fixR: 214 },
+  w2: { id: 12, l1: 'LEAN', l2: 'UNDER BOOST', icon: 'lambda', name: 'wvx2', v: '1.10', u: 'λ', wide: '8.88', fixR: 214 },
+  w3: { id: 12, l1: 'BATTERY', l2: 'LOW', icon: 'battLow', name: 'wvx1', v: '11.5', u: 'V', wide: '88.8', fixR: 214 },
+  w4: { id: 12, l1: 'VOLTAGE', l2: 'HIGH', icon: 'battHigh', name: 'wvx1', v: '15.8', u: 'V', wide: '88.8', fixR: 214 },
+  w5: { id: 12, l1: 'CHECK', l2: 'ENGINE', icon: 'engine' },
+  w6: { id: 12, l1: 'ECU TEMP', l2: 'HIGH', icon: 'ecu', name: 'wvn', v: '85', u: '°C', wide: '888', fixR: 214 },
+  w7: { id: 12, l1: 'INTAKE AIR', l2: 'HOT', icon: 'airHot', name: 'wvn', v: '65', u: '°C', wide: '888', fixR: 214 },
+  cold:     { id: 10, l1: 'ENGINE COLD', icon: 'coolantCold', rows: { oilt: String(D.oiltCold), oilp: D.oilpCold.toFixed(1), clt: String(D.cltCold) } }
+};
+
+// ---- measuring and drawing (ATX = baked text) ----
+const ctx = document.createElement('canvas').getContext('2d');
+function m(s, size) { ctx.font = `700 ${size}px ATX`; return ctx.measureText(s); }
+const capH = size => m('H', size).actualBoundingBoxAscent;
+const inkW = (s, size) => { const k = m(s, size); return k.actualBoundingBoxLeft + k.actualBoundingBoxRight; };
+
+let out = '';
+const spec = [];
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function t(x, base, s, size, o = {}) {
+  const k = m(s, size), w = k.actualBoundingBoxLeft + k.actualBoundingBoxRight;
+  const left = o.a === 'r' ? x - w : o.a === 'c' ? x - w / 2 : x;
+  out += `<text x="${(left + k.actualBoundingBoxLeft).toFixed(2)}" y="${base}" font-family="ATX" font-size="${size}" font-weight="700" fill="${o.fill || RED}">${esc(s)}</text>`;
+  return { l: left, r: left + w };
+}
+function rect(x, y, w, h, fill) { out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`; }
+const rule = (y, ink = RED) => rect(ML, y, MR - ML, RULE_H, ink);
+function frame(ink) { t(ML, HEAD_BASE, 'Audi Sport MMI', 21, { fill: ink }); rule(RULE_TOP, ink); rule(RULE_BOT, ink); }
+
+// ---- .zi text, placed like Nextion ----
+const zadv = (s, fs) => [...s].reduce((a, c) => a + (ZI[fs].g[c.charCodeAt(0)] || [0])[0], 0);
+// digits ink rows inside the cell: top row and baseline (row under the last ink row)
+const ZROW = { 23: [5, 18], 35: [6, 27], 80: [16, 65] };
+const vc = document.createElement('canvas'); vc.width = 320; vc.height = 420;
+const vx = vc.getContext('2d');
+function zdraw(s, x, y, fs, ink) {
+  const [r, g, b] = ink === BLACK ? [0, 0, 0] : [255, 0, 0];
+  const img = vx.getImageData(0, 0, 320, 420);
+  let cx = x;
+  for (const ch of s) {
+    const gl = ZI[fs].g[ch.charCodeAt(0)]; if (!gl) continue;
+    const [adv, w, a] = gl;
+    for (let j = 0; j < ZI[fs].h; j++) for (let i = 0; i < w; i++) {
+      const al = a.charCodeAt(j * w + i) - 48; if (!al) continue;
+      const px = cx + i, py = y + j; if (px < 0 || px >= 320 || py < 0 || py >= 420) continue;
+      const o = (py * 320 + px) * 4, f = al / 7;
+      img.data[o] = img.data[o] * (1 - f) + r * f; img.data[o + 1] = img.data[o + 1] * (1 - f) + g * f;
+      img.data[o + 2] = img.data[o + 2] * (1 - f) + b * f; img.data[o + 3] = 255;
+    }
+    cx += adv;
+  }
+  vx.putImageData(img, 0, 0);
+}
+// a value component: box (x,y,w,h = font height), xcen 2 = right. Returns the box.
+function comp(name, type, s, x, y, w, fs, o = {}) {
+  const h = ZI[fs].h, xcen = o.xcen ?? 2, pco = o.pco || RED, bco = o.bco || BLACK;
+  const box = { page: PAGE, name, type, x: Math.round(x), y: Math.round(y), w: Math.round(w), h, font: FONT_ID[fs], xcen,
+                pco: C565[pco], bco: C565[bco] };
+  if (type === 'XFloat') { box.vvs0 = 1; box.vvs1 = s.split('.')[1].length; }
+  spec.push(box);
+  const adv = zadv(s, fs);
+  const tx = xcen === 2 ? box.x + box.w - adv : xcen === 1 ? box.x + Math.floor((box.w - adv) / 2) : box.x;
+  if (!BG) zdraw(s, tx, box.y, fs, pco);
+  return box;
+}
+
+// a sample row: baked label and unit, value component right-aligned to VAL_R. y = cell top (font 35).
+// ink/bg and s override the defaults for the warning pages (black on red).
+function row(key, y, o = {}) {
+  const [l, u, s0, wide, type] = F[key], s = o.s ?? s0, ink = o.ink || RED;
+  const base = y + ZROW[35][1];
+  // "a\nb": two-line label, the block centred on the value digits (y+6..y+27), so the value box can grow left
+  const ls = l.split('\n');
+  const lab = ls.length === 1 ? t(ML, base, l, 18, { fill: ink })
+    : ls.map((s, i) => t(ML, y + 15 + i * 17, s, 18, { fill: ink })).reduce((a, b) => ({ l: a.l, r: Math.max(a.r, b.r) }));
+  const w = zadv(wide, 35) + 2;
+  const box = comp(key, type, s, VAL_R - w, y, w, 35, { pco: ink, bco: o.bg || BLACK });
+  t(UNIT_L, base, u, 13, { fill: ink });
+  if (box.x - lab.r < 6) console.warn('row box over label', key, box.x - lab.r);
+}
+
+// ---- icons ----
+const S = ink => `fill="none" stroke="${ink}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"`;
+const CAN = ink => `<g ${S(ink)}><path d="M-30 -6 H6 L40 -17 L46 -13 L20 16 H-30 Z"/><path d="M-30 -2 L-51 -9 L-54 -1 L-30 8"/><path d="M-16 -6 V-15 M-26 -17 H-6"/></g>`;
+const WAVES = 'M-50 22 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0';
+// 90s battery tell-tale: solid case, two terminals, minus and plus knocked out
+const BATT = ink => `<rect x="-46" y="-24" width="92" height="54" fill="${ink}"/><rect x="-34" y="-34" width="16" height="10" fill="${ink}"/><rect x="18" y="-34" width="16" height="10" fill="${ink}"/>
+  <path d="M-34 3 H-14 M14 3 H34 M24 -7 V13" stroke="${RED}" stroke-width="7"/>`;
+const ICON = {
+  oilCan: ink => CAN(ink) + `<path d="M50 0 C46 7 44 10 44 13 A6 6 0 0 0 56 13 C56 10 54 7 50 0 Z" fill="${ink}"/>`,
+  // the same oil can, cap included, over the waves, with a thermometer in place of the drop
+  oilTemp: ink => `<g transform="translate(-8 -12)">${CAN(ink)}</g>
+    <g ${S(ink)}><path d="${WAVES}"/><path d="${WAVES}" transform="translate(0 14)"/><path d="M52 -44 V-10"/><path d="M60 -40 H66 M60 -30 H66 M60 -20 H66"/></g>
+    <circle cx="52" cy="-4" r="8" fill="${ink}"/>`,
+  coolant: ink => `<g ${S(ink)}><path d="M0 -44 V4"/><path d="M8 -40 H18 M8 -28 H18 M8 -16 H18"/>
+    <path d="M-48 26 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/><path d="M-48 40 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/></g>
+    <circle cx="0" cy="10" r="10" fill="${ink}"/>`,
+  knock: ink => `<g ${S(ink)}><path d="M-26 -2 H26 V30 H-26 Z"/><path d="M-26 8 H26 M-26 16 H26"/><path d="M-8 30 L-2 50 H2 L8 30"/>
+    <path d="M-4 -48 L8 -30 L-6 -24 L6 -10"/><path d="M-30 -40 L-20 -30 M30 -40 L20 -30"/></g>`,
+  brake: ink => `<g ${S(ink)}><circle r="30"/><path d="M-40 -28 A50 50 0 0 0 -40 28 M40 -28 A50 50 0 0 1 40 28"/><path d="M0 -17 V5"/></g>
+    <circle cy="15" r="4" fill="${ink}"/>`,
+  // the coolant symbol with an empty thermometer (bulb only) and a snowflake
+  coolantCold: ink => `<g ${S(ink)}><path d="M-6 -2 V-38 A6 6 0 0 1 6 -38 V-2"/><path d="M14 -36 H22 M14 -24 H22 M14 -12 H22"/>
+    <path d="M-48 26 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/><path d="M-48 40 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/></g>
+    <g fill="none" stroke="${ink}" stroke-width="4" stroke-linecap="round"><path d="M44 -36 V-8 M32 -29 L56 -15 M32 -15 L56 -29"/></g>
+    <circle cx="0" cy="8" r="11" fill="${ink}"/>`,
+  // ---- 90s OEM tell-tales (page_warn): solid silhouettes, thick strokes, knock-outs in the background colour ----
+  turbo: ink => `<path fill="${ink}" fill-rule="evenodd" d="M-6 -36 A36 36 0 1 0 30 0 L30 -36 Z M-6 -14 A14 14 0 1 1 -6.1 -14 Z"/>
+    <rect x="30" y="-36" width="16" height="22" fill="${ink}"/>
+    <path d="M62 30 V-22" ${S(ink)} stroke-width="8"/><path d="M48 -8 L62 -30 L76 -8 Z" fill="${ink}"/>`,
+  lambda: ink => `<rect x="-44" y="-38" width="80" height="76" rx="8" fill="${ink}"/>
+    <path d="M-22 -26 L18 26 M-2 0 L-22 26" fill="none" stroke="${RED}" stroke-width="10" stroke-linecap="square"/>
+    <path d="M58 30 V-22" ${S(ink)} stroke-width="8"/><path d="M44 -8 L58 -30 L72 -8 Z" fill="${ink}"/>`,
+  battLow: ink => BATT(ink) + `<path d="M70 -30 V20" ${S(ink)} stroke-width="8"/><path d="M56 8 L70 30 L84 8 Z" fill="${ink}"/>`,
+  battHigh: ink => BATT(ink) + `<path d="M70 30 V-20" ${S(ink)} stroke-width="8"/><path d="M56 -8 L70 -30 L84 -8 Z" fill="${ink}"/>`,
+  engine: ink => `<path fill="${ink}" d="M-38 -12 H-28 V-22 H-8 V-30 H-22 V-38 H18 V-30 H4 V-22 H22 L32 -12 H40 V-22 H50 V26 H40 V16 H32 L20 32 H-28 V12 H-38 V22 H-48 V-22 H-38 Z"/>`,
+  ecu: ink => `<rect x="-50" y="-30" width="60" height="60" fill="${ink}"/>
+    <g ${S(ink)} stroke-width="5" stroke-linecap="butt"><path d="M-40 -30 V-42 M-28 -30 V-42 M-16 -30 V-42 M-4 -30 V-42 M-40 30 V42 M-28 30 V42 M-16 30 V42 M-4 30 V42"/>
+    <path d="M-50 -18 H-62 M-50 -6 H-62 M-50 6 H-62 M-50 18 H-62"/></g>
+    <rect x="-38" y="-18" width="36" height="36" fill="none" stroke="${RED}" stroke-width="4"/>
+    <path d="M40 -40 V6" ${S(ink)} stroke-width="8"/><path d="M50 -36 H58 M50 -24 H58 M50 -12 H58" ${S(ink)} stroke-width="5"/><circle cx="40" cy="16" r="13" fill="${ink}"/>`,
+  airHot: ink => `<g ${S(ink)} stroke-width="7"><path d="M-64 -22 q10 -9 20 0 t20 0 t14 0"/><path d="M-64 0 q10 -9 20 0 t20 0 t14 0"/><path d="M-64 22 q10 -9 20 0 t20 0 t14 0"/></g>
+    <path d="M-10 -32 L6 -22 L-10 -12 Z M-10 -10 L6 0 L-10 10 Z M-10 12 L6 22 L-10 32 Z" fill="${ink}"/>
+    <path d="M40 -40 V6" ${S(ink)} stroke-width="8"/><path d="M50 -36 H58 M50 -24 H58 M50 -12 H58" ${S(ink)} stroke-width="5"/><circle cx="40" cy="16" r="13" fill="${ink}"/>`,
+  // generic warning: triangle with an exclamation mark
+  warn: ink => `<g ${S(ink)}><path d="M0 -46 L50 40 H-50 Z"/><path d="M0 -16 V14"/></g><circle cy="27" r="4.5" fill="${ink}"/>`
+};
+// vertical and horizontal ink extents (stroke included), for centring
+const ICON_Y = { oilCan: [-20, 22], oilTemp: [-47, 43], coolant: [-47, 43], coolantCold: [-47, 43], knock: [-51, 53], brake: [-33, 33], warn: [-49, 43], turbo: [-36, 36], lambda: [-38, 38], battLow: [-34, 34], battHigh: [-34, 34], engine: [-38, 32], ecu: [-42, 42], airHot: [-40, 32] };
+const ICON_X = { oilCan: [-57, 56], oilTemp: [-65, 69], coolant: [-51, 51], coolantCold: [-51, 58], knock: [-33, 33], brake: [-53, 53], warn: [-53, 53], turbo: [-42, 80], lambda: [-44, 76], battLow: [-46, 88], battHigh: [-46, 88], engine: [-48, 50], ecu: [-66, 62], airHot: [-68, 62] };
+function icon(name, y0, y1, maxScale, ink) {
+  const [a, b] = ICON_Y[name], [l, r] = ICON_X[name], s = Math.min(maxScale, (y1 - y0) / (b - a));
+  const cy = (y0 + y1) / 2 - s * (a + b) / 2, cx = MID - s * (l + r) / 2;
+  out += `<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) scale(${s.toFixed(3)})">${ICON[name](ink)}</g>`;
+}
+
+// ---- pages ----
+function overview(pg) {
+  frame(RED);
+  // six rows, pitch 50, the block centred between the rules (equal room above the first digits and below the last baseline)
+  const pitch = 50, n = pg.list.length, [dt, bl] = ZROW[35];
+  const span = pitch * (n - 1) + bl - dt;
+  const y0 = Math.round((RULE_TOP + RULE_H + RULE_BOT - span) / 2) - dt;
+  pg.list.forEach((k, i) => row(k, y0 + i * pitch));
+}
+function detail(pg) {
+  frame(RED);
+  const [, u, s, wide, type] = F[pg.hero];
+  // the row grammar at hero scale: title as the label (left, on the cap line of the figures),
+  // figures right-aligned on the value column, unit in the unit column on their baseline
+  const [dt, bl] = ZROW[80];
+  const titleBase = Math.round(RULE_TOP + RULE_H + 20 + capH(14));
+  t(ML, titleBase, pg.title, 14);
+  const cellY = titleBase + 16 - dt, base = cellY + bl;
+  const w = zadv(wide, 80) + 2;
+  comp(pg.hero, type, s, VAL_R - w, cellY, w, 80);
+  t(UNIT_L, base, u, 13);
+  // gauge: target notch (slider) above the bar, bar (progress bar), scale ends below
+  const g = pg.gauge, barY = base + 22, H = 6, NOTCH = 8;
+  const x = n => Math.round(ML + (MR - ML) * Math.min(1, Math.max(0, (n - g.min) / (g.max - g.min))));
+  const sc = g.scale || 1;
+  rect(ML, barY, MR - ML, H, DIM);
+  spec.push({ page: PAGE, name: 'j0', type: 'Progress bar', x: ML, y: barY, w: MR - ML, h: H, bco: 24576, pco: 63488,
+              map: `val = (${pg.hero} - ${g.min * sc}) * 100 / ${(g.max - g.min) * sc}` });
+  if (!BG) rect(ML, barY, x(D[pg.hero]) - ML, H, RED);
+  if (g.tgt != null) {
+    spec.push({ page: PAGE, name: 'h0', type: 'Slider', x: ML, y: barY - NOTCH - 2, w: MR - ML, h: NOTCH, cursor: '2x8',
+                minval: g.min * sc, maxval: g.max * sc, pco: 63488, sta: 'crop image' });
+    if (!BG) rect(x(g.tgt) - 1, barY - NOTCH - 2, 2, NOTCH, RED);
+  }
+  const lb = Math.round(barY + H + 10 + capH(12));
+  t(ML, lb, g.f(g.min), 12);
+  t(MR, lb, g.f(g.max), 12, { a: 'r' });
+  // rows: font 35, pitch 44, centred in the rest; 1 px DIM hairlines halfway between rows
+  const pitch = 44, [rt, rb] = ZROW[35], top = lb + 12;
+  const span = pitch * 2 + rb - rt;
+  const y0 = Math.round((top + RULE_BOT - span) / 2) - rt;
+  pg.rows.forEach((k, i) => {
+    row(k, y0 + i * pitch);
+    if (i) rect(ML, Math.round(y0 + (i - 0.5) * pitch + (rt + rb) / 2), MR - ML, 1, DIM);
+  });
+}
+function warnPage(w) {
+  rect(0, 0, 320, 420, RED);
+  frame(BLACK);
+  const top = RULE_TOP + RULE_H;
+  const msg = base => { t(MID, base, w.l1, 23, { a: 'c', fill: BLACK }); t(MID, base + 32, w.l2, 23, { a: 'c', fill: BLACK }); };
+  if (w.rows) {
+    // zones: icon | one-line message | three live rows (black on red, like the detail rows)
+    icon(w.icon, top + 20, top + 92, 1.2, BLACK);
+    const r1 = top + 112; rule(r1, BLACK);
+    const m1 = Math.round(r1 + RULE_H + 20 + capH(23));
+    t(MID, m1, w.l1, 23, { a: 'c', fill: BLACK });
+    const r2 = m1 + 22; rule(r2, BLACK);
+    const pitch = 44, [rt, rb] = ZROW[35], keys = Object.keys(w.rows);
+    const span = pitch * (keys.length - 1) + rb - rt;
+    // rows centred between the rules; first value box must start under the rule (its redraw would cut it)
+    const y0 = Math.max(Math.round((r2 + RULE_H + RULE_BOT - span) / 2) - rt, r2 + RULE_H + 1);
+    keys.forEach((k, i) => {
+      row(k, y0 + i * pitch, { ink: BLACK, bg: RED, s: w.rows[k] });
+      if (i) rect(ML, Math.round(y0 + (i - 0.5) * pitch + (rt + rb) / 2), MR - ML, 1, BLACK);
+    });
+  } else if (w.v) {
+    // zones: icon | message | live reading
+    icon(w.icon, top + 20, top + 92, 1.2, BLACK);
+    const r1 = top + 112; rule(r1, BLACK);
+    const m1 = Math.round(r1 + RULE_H + 20 + capH(23)); if (w.l2 === '') t(MID, m1 + 16, w.l1, 23, { a: 'c', fill: BLACK }); else msg(m1);
+    const r2 = m1 + 32 + 22; rule(r2, BLACK);
+    // reading: font 80 right-aligned box + unit, centred on the sample text; limit line (font 23) under it
+    const [dt, bl] = ZROW[80], [lt, lbl] = ZROW[23];
+    const block = (bl - dt) + (w.lim ? 15 + lbl : 0);
+    // the value box (solid, font cell high) must start under the rule, or its redraw cuts the rule
+    const digTop = Math.max(Math.round((r2 + RULE_H + RULE_BOT - block) / 2), r2 + RULE_H + 1 + dt);
+    const cellY = digTop - dt, base = cellY + bl;
+    const gap = 8, uw = inkW(w.u, 21), sw = zadv(w.v, 80);
+    const right = w.fixR ?? Math.round(MID + (sw + gap + uw) / 2 - uw - gap);
+    const bw = zadv(w.wide, 80) + 2;
+    comp(w.name, F[w.name][4], w.v, right - bw, cellY, bw, 80, { pco: BLACK, bco: RED });
+    t(right + gap, base, w.u, 21, { fill: BLACK });
+    if (w.lim) {
+      // "min <lim> bar": lim is live (bar*10), centred on the sample text
+      // its box starts under the value box (base + 15), so neither redraw clips the other
+      const lcell = base + 15, lbase = lcell + lbl;
+      const mw = inkW('min', 15), bw2 = inkW('bar', 15), vw = zadv(w.lim, 23), g2 = 6;
+      const x0 = Math.round(MID - (mw + g2 + vw + g2 + bw2) / 2);
+      t(x0, lbase, 'min', 15, { fill: BLACK });
+      const lw = zadv('8.8', 23) + 2;
+      comp('xlim', 'XFloat', w.lim, x0 + mw + g2 + vw - lw, lcell, lw, 23, { pco: BLACK, bco: RED });
+      t(x0 + mw + g2 + vw + g2, lbase, 'bar', 15, { fill: BLACK });
+    }
+  } else {
+    icon(w.icon, top + 32, top + 168, 1.4, BLACK);
+    const r1 = top + 192; rule(r1, BLACK);
+    const b1 = Math.round(r1 + RULE_H + 30 + capH(23));
+    if (!w.text) { if (w.l2 === '') t(MID, b1 + 16, w.l1, 23, { a: 'c', fill: BLACK }); else msg(b1); return; }
+    // live message: Text wmsg, font 23 (Audi Type 23 ASCII), black on red, centred, two lines 32 px apart
+    // (isbr=1, spay=9: 23 px cell + 9 = 32, the pitch of the baked messages). Box: the whole zone between the rules.
+    const by = r1 + RULE_H + 2, bh = RULE_BOT - 2 - by;
+    spec.push({ page: PAGE, name: 'wmsg', type: 'Text', x: 0, y: by, w: 320, h: bh, font: 0, xcen: 1, ycen: 1, isbr: 1, spay: 9,
+                pco: 0, bco: 63488, txt_maxl: 30, txt: w.l1 + '\\r' + w.l2 });
+    if (!BG) msg(Math.round(by + bh / 2 - 16 - 23 / 2 + capH(23)));
+  }
+}
+
+document.fonts.load('700 20px ATX', 'λH').then(() => {
+  const pg = DATA[PAGE];
+  if (!pg) warnPage(WARN[PAGE]); else if (pg.list) overview(pg); else detail(pg);
+  if (!BG) out += `<image href="${vc.toDataURL()}" x="0" y="0" width="320" height="420"/>`;
+  document.getElementById('s').innerHTML = out;
+  document.getElementById('spec').textContent = JSON.stringify(spec);
+});
+</script>
+</body>
+</html>

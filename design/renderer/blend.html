@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minikss MMI blend</title>
+<style>
+  @font-face { font-family: "ATX"; src: url("../../audi-type-font/AudiType-ExtendedBold_4.03.ttf"); }
+  @font-face { font-family: "ATX"; src: url("../../audi-type-font/AudiType-CyrGr-ExtendedBold.woff2"); unicode-range: U+0370-03FF; }
+  @font-face { font-family: "ATS"; src: url("../../audi-type-font/AudiTypeScreen-Bold.ttf"); }
+  @font-face { font-family: "ATS"; src: url("../../audi-type-font/AudiType-CyrGr-ExtendedBold.woff2"); unicode-range: U+0370-03FF; }
+  html, body { margin: 0; background: #000; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<svg id="s" width="320" height="420" viewBox="0 0 320 420" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+// The user's Overview sample (Audi Type Extended Bold, #FF0000 on black, header and 3 px rules)
+// blended with the B5 RS4 FIS: the screen is a stack of zones split by full-width rules, and a zone
+// that holds one reading centres it, with a small unit, the way the FIS sets "+10.5 °C" and "285 mi".
+// Red #FF0000 = RGB565 0xF800 = 63488. Every text is placed by its ink box (canvas measureText).
+const RED = '#ff0000', BLACK = '#000';
+const DIM = '#630000';                // the same red at low level (RGB565 0x6000 = 24576): gauge tracks and hairlines only
+const ML = 20, MR = 300, MID = 160;   // content edges and axis (ink)
+const VAL_R = 262, UNIT_L = 270;      // row value column: value right ink edge, unit left ink edge
+const HEAD_BASE = 47, RULE_TOP = 60, RULE_BOT = 382, RULE_H = 3;
+const PAGE = new URLSearchParams(location.search).get('p') || 'overview';
+
+// sample data, one place
+const D = { boost: 152, boostTgt: 160, oilP: 3.2, oilT: 96, iat: 34, lambda: 0.95, lambdaTgt: 0.92,
+            stft: -3, eth: 30, clt: 88, tps: 42, oilPWarn: 1.0, oilPLim: 3.0, oilTWarn: 140, cltWarn: 115 };
+const R = {
+  boost:    ['Boost Pressure', String(D.boost), 'kPa'],
+  boostTgt: ['Target', String(D.boostTgt), 'kPa'],
+  oilP:     ['Oil Pressure', D.oilP.toFixed(1), 'bar'],
+  oilT:     ['Oil Temp', String(D.oilT), '°C'],
+  iat:      ['Intake Temp', String(D.iat), '°C'],
+  lambda:   ['Lambda', D.lambda.toFixed(2), 'λ'],
+  lambdaTgt:['Target', D.lambdaTgt.toFixed(2), 'λ'],
+  stft:     ['Short Term Trim', String(D.stft), '%'],
+  eth:      ['Ethanol', String(D.eth), '%'],
+  clt:      ['Coolant Temp', String(D.clt), '°C'],
+  tps:      ['Throttle Pos', String(D.tps), '%']
+};
+const DATA = {
+  overview: { list: ['boost', 'oilP', 'oilT', 'iat', 'lambda', 'eth'] },
+  boost:    { title: 'BOOST PRESSURE', hero: 'boost',  rows: ['boostTgt', 'iat', 'oilT'],
+              gauge: { min: 0, max: 250, tgt: D.boostTgt, f: String } },
+  lambda:   { title: 'LAMBDA', hero: 'lambda', rows: ['lambdaTgt', 'stft', 'boost'],
+              gauge: { min: 0.7, max: 1.3, tgt: D.lambdaTgt, f: x => x.toFixed(2) } },
+  oiltemp:  { title: 'OIL TEMP', hero: 'oilT',   rows: ['oilP', 'clt', 'tps'],
+              gauge: { min: 40, max: 150, f: String } }
+};
+const WARN = {
+  oilwarn:  { l1: 'OIL PRESSURE', l2: 'LOW', icon: 'oilCan', v: D.oilPWarn.toFixed(1), u: 'bar', lim: 'min ' + D.oilPLim.toFixed(1) + ' bar' },
+  oiltempe: { l1: 'OIL TEMP', l2: 'HIGH', icon: 'oilTemp', v: String(D.oilTWarn), u: '°C' },
+  clte:     { l1: 'COOLANT TEMP', l2: 'HIGH', icon: 'coolant', v: String(D.cltWarn), u: '°C' },
+  knock:    { l1: 'KNOCK', l2: 'DETECTED', icon: 'knock' },
+  brake:    { l1: 'BRAKE', l2: 'CHECK', icon: 'brake' }
+};
+
+// ---- measuring and drawing ----
+const ctx = document.createElement('canvas').getContext('2d');
+function m(s, size, fam = 'ATX') { ctx.font = `700 ${size}px ${fam}`; return ctx.measureText(s); }
+const capH = (size, fam = 'ATX') => m('H', size, fam).actualBoundingBoxAscent;
+const digH = (size, fam = 'ATS') => m('0', size, fam).actualBoundingBoxAscent;
+const inkW = (s, size, fam = 'ATX') => { const k = m(s, size, fam); return k.actualBoundingBoxLeft + k.actualBoundingBoxRight; };
+
+let out = '';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// align: 'l' puts the ink's left edge on x, 'r' its right edge, 'c' its centre; returns the ink box
+function t(x, base, s, size, o = {}) {
+  const fam = o.f || 'ATX', k = m(s, size, fam);
+  const w = k.actualBoundingBoxLeft + k.actualBoundingBoxRight;
+  const left = o.a === 'r' ? x - w : o.a === 'c' ? x - w / 2 : x;
+  const ox = left + k.actualBoundingBoxLeft;
+  out += `<text x="${ox.toFixed(2)}" y="${base}" font-family="${fam}" font-size="${size}" font-weight="700" fill="${o.fill || RED}">${esc(s)}</text>`;
+  return { l: left, r: left + w };
+}
+function rect(x, y, w, h, fill) { out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`; }
+const rule = (y, ink = RED) => rect(ML, y, MR - ML, RULE_H, ink);
+function frame(ink) { t(ML, HEAD_BASE, 'Audi Sport MMI', 21, { fill: ink }); rule(RULE_TOP, ink); rule(RULE_BOT, ink); }
+
+// value and unit as one centred reading: big figures, small unit on the same baseline (FIS "285 mi")
+function reading(v, u, base, size, unitSize, ink = RED) {
+  const gap = Math.round(size / 8), wv = inkW(v, size, 'ATS'), wu = inkW(u, unitSize);
+  const x0 = MID - (wv + gap + wu) / 2;
+  t(x0, base, v, size, { f: 'ATS', fill: ink });
+  t(x0 + wv + gap, base, u, unitSize, { fill: ink });
+}
+// a sample row: label left, value right-aligned in its column, unit after it
+function row(key, base) {
+  const [l, v, u] = R[key];
+  const lab = t(ML, base, l, 16);
+  const val = t(VAL_R, base, v, 32, { f: 'ATS', a: 'r' });
+  t(UNIT_L, base, u, 13);
+  if (val.l - lab.r < 12) console.warn('tight row', key);
+}
+// rows centred in the zone [top, bottom): equal room above the first figures and below the last baseline
+// hairlines: 1 px dim rules halfway between rows, OEM list style
+function rows(keys, top, bottom, pitch, hairlines = false) {
+  const dh = digH(32), span = pitch * (keys.length - 1);
+  const b0 = Math.round((bottom - span + top + dh) / 2);
+  keys.forEach((k, i) => {
+    row(k, b0 + i * pitch);
+    if (hairlines && i) rect(ML, Math.round(b0 + (i - 0.5) * pitch - dh / 2), MR - ML, 1, DIM);
+  });
+}
+// horizontal bar gauge: dim track, bright fill, target notch, scale ends below
+function gauge(g, v, y) {
+  const H = 6, x = n => Math.round(ML + (MR - ML) * Math.min(1, Math.max(0, (n - g.min) / (g.max - g.min))));
+  rect(ML, y, MR - ML, H, DIM);
+  rect(ML, y, x(v) - ML, H, RED);
+  if (g.tgt != null) { rect(x(g.tgt) - 3, y - 7, 6, H + 14, BLACK); rect(x(g.tgt) - 1, y - 7, 2, H + 14, RED); }
+  const lb = Math.round(y + H + 10 + capH(12));
+  t(ML, lb, g.f(g.min), 12);
+  t(MR, lb, g.f(g.max), 12, { a: 'r' });
+  return lb;
+}
+
+// ---- icons: one stroke weight, round joins ----
+const S = ink => `fill="none" stroke="${ink}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"`;
+const ICON = {
+  oilCan: ink => `<g ${S(ink)}><path d="M-30 -6 H6 L40 -17 L46 -13 L20 16 H-30 Z"/><path d="M-30 -2 L-51 -9 L-54 -1 L-30 8"/><path d="M-16 -6 V-15 M-26 -17 H-6"/></g>
+    <path d="M50 0 C46 7 44 10 44 13 A6 6 0 0 0 56 13 C56 10 54 7 50 0 Z" fill="${ink}"/>`,
+  // the oil can from oilCan (same shape, cap included), over the waves, with a thermometer for the drop
+  oilTemp: ink => `<g ${S(ink)} transform="translate(-8 -12)"><path d="M-30 -6 H6 L40 -17 L46 -13 L20 16 H-30 Z"/><path d="M-30 -2 L-51 -9 L-54 -1 L-30 8"/><path d="M-16 -6 V-15 M-26 -17 H-6"/></g>
+    <g ${S(ink)}><path d="M-50 22 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/><path d="M-50 36 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/>
+    <path d="M52 -44 V-10"/><path d="M60 -40 H66 M60 -30 H66 M60 -20 H66"/></g><circle cx="52" cy="-4" r="8" fill="${ink}"/>`,
+  coolant: ink => `<g ${S(ink)}><path d="M0 -44 V4"/><path d="M8 -40 H18 M8 -28 H18 M8 -16 H18"/>
+    <path d="M-48 26 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/><path d="M-48 40 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/></g>
+    <circle cx="0" cy="10" r="10" fill="${ink}"/>`,
+  knock: ink => `<g ${S(ink)}><path d="M-26 -2 H26 V30 H-26 Z"/><path d="M-26 8 H26 M-26 16 H26"/><path d="M-8 30 L-2 50 H2 L8 30"/>
+    <path d="M-4 -48 L8 -30 L-6 -24 L6 -10"/><path d="M-30 -40 L-20 -30 M30 -40 L20 -30"/></g>`,
+  brake: ink => `<g ${S(ink)}><circle r="30"/><path d="M-40 -28 A50 50 0 0 0 -40 28 M40 -28 A50 50 0 0 1 40 28"/><path d="M0 -17 V5"/></g>
+    <circle cy="15" r="4" fill="${ink}"/>`
+};
+const ICON_Y = { oilCan: [-20, 22], oilTemp: [-47, 43], coolant: [-47, 43], knock: [-51, 53], brake: [-33, 33] };
+function icon(name, y0, y1, maxScale, ink) {
+  const [a, b] = ICON_Y[name], s = Math.min(maxScale, (y1 - y0) / (b - a));
+  const cy = (y0 + y1) / 2 - s * (a + b) / 2;
+  out += `<g transform="translate(${MID} ${cy.toFixed(1)}) scale(${s.toFixed(3)})">${ICON[name](ink)}</g>`;
+}
+
+// ---- pages ----
+function overview(pg) {
+  frame(RED);
+  // the sample's list, one open column, no inner rules
+  rows(pg.list, RULE_TOP + RULE_H, RULE_BOT, 50);
+}
+function detail(pg) {
+  frame(RED);
+  const [, v, u] = R[pg.hero];
+  // small caps title, then the reading, then its gauge, then the list with hairlines
+  const titleBase = Math.round(RULE_TOP + RULE_H + 22 + capH(14));
+  t(MID, titleBase, pg.title, 14, { a: 'c' });
+  const heroBase = Math.round(titleBase + 22 + digH(84));
+  reading(v, u, heroBase, 84, 21);
+  const lb = gauge(pg.gauge, D[pg.hero], heroBase + 22);
+  rows(pg.rows, lb + 10, RULE_BOT, 44, true);
+}
+function warnPage(w) {
+  rect(0, 0, 320, 420, RED);
+  frame(BLACK);
+  const top = RULE_TOP + RULE_H;
+  const msg = (base) => { t(MID, base, w.l1, 23, { a: 'c', fill: BLACK }); t(MID, base + 32, w.l2, 23, { a: 'c', fill: BLACK }); };
+  if (w.v) {
+    // zones: icon | message | reading
+    icon(w.icon, top + 20, top + 92, 1.2, BLACK);
+    const r1 = top + 112; rule(r1, BLACK);
+    const m1 = Math.round(r1 + RULE_H + 20 + capH(23)); msg(m1);
+    const r2 = m1 + 32 + 22; rule(r2, BLACK);
+    const vb = Math.round((r2 + RULE_H + RULE_BOT) / 2 + digH(64) / 2) - (w.lim ? 10 : 0);
+    reading(w.v, w.u, vb, 64, 19, BLACK);
+    if (w.lim) t(MID, vb + 26, w.lim, 14, { a: 'c', fill: BLACK });
+  } else {
+    // zones: icon | message, the pair centred in the frame
+    icon(w.icon, top + 32, top + 168, 1.4, BLACK);
+    const r1 = top + 192; rule(r1, BLACK);
+    const m1 = Math.round(r1 + RULE_H + 30 + capH(23)); msg(m1);
+  }
+}
+
+Promise.all(['700 20px ATX', '700 20px ATS'].map(f => document.fonts.load(f, 'λ0H'))).then(() => {
+  const pg = DATA[PAGE];
+  if (!pg) warnPage(WARN[PAGE]); else if (pg.list) overview(pg); else detail(pg);
+  document.getElementById('s').innerHTML = out;
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+﻿{
+    "page":  "warn",
+    "name":  "wmsg",
+    "type":  "Text",
+    "x":  0,
+    "y":  260,
+    "w":  320,
+    "h":  120,
+    "font":  0,
+    "xcen":  1,
+    "ycen":  1,
+    "isbr":  1,
+    "spay":  9,
+    "pco":  0,
+    "bco":  63488,
+    "txt_maxl":  30,
+    "txt":  "LEAN\\rUNDER BOOST"
+}

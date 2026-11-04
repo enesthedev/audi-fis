@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minikss B5 FIS</title>
+<style>html, body { margin: 0; background: #000; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="c" width="320" height="420"></canvas>
+<script>
+// B5-era FIS: the whole 320x420 visible area is one 80x105 red dot matrix (4 px pitch, 3 px dot),
+// the way the 2001 RS4's centre display is a dot-matrix LCD. Every glyph, rule and icon sits on the dots.
+const W = 80, H = 105, PITCH = 4, DOT = 3;
+const LIT = '#ff1a2e', OFF = '#1c0306', GROUND = '#000';
+const PAGE = new URLSearchParams(location.search).get('p') || 'overview';
+
+// ---- fonts (rows top to bottom; '#' = lit dot) ----
+const F5 = { h: 7, gap: 1, g: {  // 5x7 text
+  A:['.###.','#...#','#...#','#####','#...#','#...#','#...#'], B:['####.','#...#','#...#','####.','#...#','#...#','####.'],
+  C:['.###.','#...#','#....','#....','#....','#...#','.###.'], D:['####.','#...#','#...#','#...#','#...#','#...#','####.'],
+  E:['#####','#....','#....','####.','#....','#....','#####'], F:['#####','#....','#....','####.','#....','#....','#....'], G:['.###.','#...#','#....','#.###','#...#','#...#','.####'],
+  H:['#...#','#...#','#...#','#####','#...#','#...#','#...#'], I:['###','.#.','.#.','.#.','.#.','.#.','###'],
+  K:['#...#','#..#.','#.#..','##...','#.#..','#..#.','#...#'], L:['#....','#....','#....','#....','#....','#....','#####'],
+  M:['#...#','##.##','#.#.#','#.#.#','#...#','#...#','#...#'], N:['#...#','#...#','##..#','#.#.#','#..##','#...#','#...#'],
+  O:['.###.','#...#','#...#','#...#','#...#','#...#','.###.'], P:['####.','#...#','#...#','####.','#....','#....','#....'],
+  R:['####.','#...#','#...#','####.','#.#..','#..#.','#...#'], S:['.####','#....','#....','.###.','....#','....#','####.'],
+  T:['#####','..#..','..#..','..#..','..#..','..#..','..#..'], U:['#...#','#...#','#...#','#...#','#...#','#...#','.###.'],
+  W:['#...#','#...#','#...#','#.#.#','#.#.#','#.#.#','.#.#.'], ' ':['..','..','..','..','..','..','..'],
+  0:['.###.','#...#','#..##','#.#.#','##..#','#...#','.###.'], 1:['..#..','.##..','..#..','..#..','..#..','..#..','.###.'],
+  2:['.###.','#...#','....#','...#.','..#..','.#...','#####'], 3:['#####','...#.','..#..','...#.','....#','#...#','.###.'],
+  4:['...#.','..##.','.#.#.','#..#.','#####','...#.','...#.'], 5:['#####','#....','####.','....#','....#','#...#','.###.'],
+  6:['..##.','.#...','#....','####.','#...#','#...#','.###.'], 7:['#####','....#','...#.','..#..','.#...','.#...','.#...'],
+  8:['.###.','#...#','#...#','.###.','#...#','#...#','.###.'], 9:['.###.','#...#','#...#','.####','....#','...#.','.##..'],
+  '.':['.','.','.','.','.','.','#'], '-':['....','....','....','####','....','....','....'],
+  '%':['##...','##..#','...#.','..#..','.#...','#..##','...##'], '°':['.#.','#.#','.#.','...','...','...','...']
+}};
+const F7 = { h: 11, gap: 1, g: {  // 7x11 figures, 2-dot stems
+  0:['.#####.','##...##','##...##','##...##','##...##','##...##','##...##','##...##','##...##','##...##','.#####.'],
+  1:['...##..','..###..','.####..','...##..','...##..','...##..','...##..','...##..','...##..','...##..','.######'],
+  2:['.#####.','##...##','.....##','.....##','....##.','...##..','..##...','.##....','##.....','##.....','#######'],
+  3:['.#####.','##...##','.....##','.....##','..####.','.....##','.....##','.....##','.....##','##...##','.#####.'],
+  4:['....##.','...###.','..####.','.##.##.','##..##.','##..##.','#######','....##.','....##.','....##.','....##.'],
+  5:['#######','##.....','##.....','##.....','######.','.....##','.....##','.....##','.....##','##...##','.#####.'],
+  6:['..####.','.##....','##.....','##.....','######.','##...##','##...##','##...##','##...##','##...##','.#####.'],
+  7:['#######','.....##','.....##','....##.','....##.','...##..','...##..','..##...','..##...','..##...','..##...'],
+  8:['.#####.','##...##','##...##','##...##','.#####.','##...##','##...##','##...##','##...##','##...##','.#####.'],
+  9:['.#####.','##...##','##...##','##...##','##...##','.######','.....##','.....##','.....##','....##.','.####..'],
+  '.':['..','..','..','..','..','..','..','..','..','##','##'],
+  '-':['.....','.....','.....','.....','.....','#####','#####','.....','.....','.....','.....']
+}};
+const F3 = { h: 5, gap: 1, g: {  // 3x5 units, like the FIS's small "mi"
+  k:['#..','#.#','##.','#.#','#.#'], P:['##.','#.#','##.','#..','#..'], a:['...','.##','#.#','#.#','.##'],
+  b:['#..','##.','#.#','#.#','##.'], r:['...','#.#','##.','#..','#..'], C:['.##','#..','#..','#..','.##'],
+  '°':['.#.','#.#','.#.','...','...'], '%':['#.#','..#','.#.','#..','#.#'], 'λ':['#..','.#.','.#.','#.#','#.#']
+}};
+
+// ---- the matrix ----
+const M = new Uint8Array(W * H);          // 1 = lit
+const set = (x, y, v = 1) => { if (x >= 0 && y >= 0 && x < W && y < H) M[y * W + x] = v; };
+function glyph(F, ch, x, y, scale = 1, v = 1) {
+  const g = F.g[ch]; if (!g) throw new Error('glyph ' + ch);
+  g.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') for (let a = 0; a < scale; a++) for (let b = 0; b < scale; b++) set(x + i * scale + a, y + j * scale + b, v); }));
+  return g[0].length * scale;
+}
+const width = (F, s, scale = 1) => [...s].reduce((w, ch, i) => w + F.g[ch][0].length * scale + (i ? F.gap * scale : 0), 0);
+// draw string; align 'l' | 'c' | 'r' on x; y is the top row
+function text(F, s, x, y, o = {}) {
+  const sc = o.scale || 1, w = width(F, s, sc);
+  let px = o.a === 'r' ? x - w + 1 : o.a === 'c' ? x - Math.floor(w / 2) : x;
+  const x0 = px;
+  [...s].forEach(ch => { px += glyph(F, ch, px, y, sc, o.v ?? 1) + F.gap * sc; });
+  return { l: x0, r: x0 + w - 1 };
+}
+function hline(y, x0 = 2, x1 = W - 3, v = 1) { for (let x = x0; x <= x1; x++) set(x, y, v); }
+function fill(v) { M.fill(v); }
+
+// segmented bar: 3-dot segments with 1-dot gaps between x0..x1, rows y..y+h-1
+function bar(x0, x1, y, h, frac, o = {}) {
+  const n = Math.floor((x1 - x0 + 2) / 4);
+  for (let s = 0; s < n; s++) {
+    const on = o.centre != null ? s === Math.min(n - 1, Math.floor(frac * n)) : s < Math.round(frac * n);
+    const sx = x0 + s * 4;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < h; j++) {
+      // unlit segments keep their bottom row as a track; in the warm zone they keep top and bottom, so the limit is visible
+      const zone = o.zoneFrom != null && s >= o.zoneFrom * n;
+      if (on || j === h - 1 || (zone && j === 0)) set(sx + i, y + j);
+    }
+  }
+  return n;
+}
+function marker(x, y0, y1) { for (let y = y0; y <= y1; y++) set(x, y); }
+
+// ---- icons: drawn on a fine canvas, then sampled onto the dot grid ----
+function icon(draw, cx, top, w, h, v = 1) {
+  const k = 8, c = document.createElement('canvas'); c.width = w * k; c.height = h * k;
+  const g = c.getContext('2d'); g.scale(k, k); g.lineJoin = 'round'; g.lineCap = 'round';
+  g.strokeStyle = g.fillStyle = '#fff'; draw(g);
+  const d = g.getImageData(0, 0, c.width, c.height).data, x0 = cx - Math.floor(w / 2);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    let s = 0; for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) s += d[((j * k + b) * c.width + i * k + a) * 4];
+    if (s / (k * k * 255) > 0.42) set(x0 + i, top + j, v);
+  }
+}
+const P = (g, pts, close) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (close) g.closePath(); g.stroke(); };
+const waves = (g, y, x0, x1) => { g.beginPath(); for (let x = x0; x <= x1; x += 0.5) { const yy = y + Math.sin((x - x0) / 4 * Math.PI) * 1.4; x === x0 ? g.moveTo(x, yy) : g.lineTo(x, yy); } g.stroke(); };
+const ICONS = {  // in dot units
+  oilCan: { w: 34, h: 15, d: g => { g.lineWidth = 2.1;
+    P(g, [[9, 6], [21, 6], [31, 2.5], [32.5, 4], [24, 13], [9, 13]], true);
+    P(g, [[9, 7.5], [1.5, 5], [1, 8], [9, 11]]); P(g, [[14, 6], [14, 3]]); P(g, [[11, 2.2], [17, 2.2]]);
+    g.beginPath(); g.arc(32.5, 11, 1.5, 0, 7); g.fill(); } },
+  oilTemp: { w: 40, h: 26, d: g => { g.lineWidth = 2.1;
+    P(g, [[9, 6], [20, 6], [28, 3], [29.5, 4.5], [22, 12.5], [9, 12.5]], true); P(g, [[9, 7.5], [1.5, 5.5], [1, 8.5], [9, 10.5]]);
+    P(g, [[35, 1.5], [35, 10]]); P(g, [[37.5, 3], [39, 3]]); P(g, [[37.5, 6.5], [39, 6.5]]);
+    g.beginPath(); g.arc(35, 12.5, 2.6, 0, 7); g.fill();
+    waves(g, 19, 3, 37); waves(g, 24, 3, 37); } },
+  coolant: { w: 26, h: 24, d: g => { g.lineWidth = 2.1;
+    P(g, [[13, 1], [13, 11]]); P(g, [[16, 2.5], [20, 2.5]]); P(g, [[16, 6], [20, 6]]); P(g, [[16, 9.5], [20, 9.5]]);
+    g.beginPath(); g.arc(13, 13.5, 2.6, 0, 7); g.fill();
+    waves(g, 18, 1.5, 24.5); waves(g, 22.3, 1.5, 24.5); } },
+  // piston in its bore with a spark over the crown
+  knock: { w: 30, h: 30, d: g => { g.lineWidth = 2.1;
+    P(g, [[13, 1.5], [17.5, 6.5], [12.5, 8.5], [17, 13.5]]); P(g, [[6, 4], [9, 7]]); P(g, [[24, 4], [21, 7]]);
+    P(g, [[3, 15], [3, 29]]); P(g, [[27, 15], [27, 29]]);
+    P(g, [[7, 17], [23, 17], [23, 25], [7, 25]], true); P(g, [[7, 20.5], [23, 20.5]]); P(g, [[13, 25], [15, 29], [17, 25]]); } },
+  brake: { w: 32, h: 22, d: g => { g.lineWidth = 2.1;
+    g.beginPath(); g.arc(16, 11, 8.5, 0, 7); g.stroke();
+    g.beginPath(); g.arc(16, 11, 13.5, Math.PI * 0.78, Math.PI * 1.22); g.stroke();
+    g.beginPath(); g.arc(16, 11, 13.5, -Math.PI * 0.22, Math.PI * 0.22); g.stroke();
+    P(g, [[16, 6], [16, 11.5]]); g.beginPath(); g.arc(16, 15, 1.3, 0, 7); g.fill(); } }
+};
+
+// ---- sample data, one place ----
+const D = { boost: 152, boostTgt: 160, oilP: 3.2, oilT: 96, iat: 34, lambda: 0.95, lambdaTgt: 0.92,
+            stft: -3, eth: 30, clt: 88, tps: 42, oilPWarn: 1.0, oilPLim: 3.0, oilTWarn: 140, cltWarn: 115 };
+const R = {  // FIS-short labels, value, unit
+  boost: ['BOOST', String(D.boost), 'kPa'], boostTgt: ['TARGET', String(D.boostTgt), 'kPa'],
+  oilP: ['OIL P', D.oilP.toFixed(1), 'bar'], oilT: ['OIL T', String(D.oilT), '°C'], iat: ['AIR T', String(D.iat), '°C'],
+  lambda: ['LAMBDA', D.lambda.toFixed(2), 'λ'], lambdaTgt: ['TARGET', D.lambdaTgt.toFixed(2), 'λ'],
+  stft: ['TRIM', String(D.stft), '%'], eth: ['ETHANOL', String(D.eth), '%'], clt: ['COOL T', String(D.clt), '°C'],
+  tps: ['THROTL', String(D.tps), '%']
+};
+
+// a data row: 5x7 label on the left, 7x11 figures right-aligned at column 64, 3x5 unit after; bottoms aligned
+// text shares the rules' left edge (column 2); units end on their right edge (column 77)
+const VAL_R = 65, UNIT_L = 67, ML = 2;
+function row(key, y, v = 1) {
+  const [l, val, u] = R[key];
+  const lab = text(F5, l, ML, y + 4, { v });
+  const fig = text(F7, val, VAL_R, y, { a: 'r', v });
+  text(F3, u, UNIT_L, y + 6, { v });
+  if (fig.l - lab.r < 3) console.warn('tight', key);
+}
+
+// ---- pages ----
+function overview() {
+  text(F5, 'AUDI SPORT', 40, 2, { a: 'c' }); hline(11);
+  const groups = [['boost', 'oilP'], ['oilT', 'iat'], ['lambda', 'eth']];
+  groups.forEach((g, i) => { const y = 12 + i * 30; row(g[0], y + 2); row(g[1], y + 16); hline(y + 29); });
+}
+function detail(title1, title2, key, scale) {
+  text(F5, title1, 40, 2, { a: 'c' }); text(F5, title2, 40, 11, { a: 'c' }); hline(20);
+  const [, val, u] = R[key];
+  // hero: 7x11 figures at 2x (22 rows), unit in 3x5 at 2x sitting on the same bottom row, the pair centred
+  const wv = width(F7, val, 2), wu = width(F3, u, 2);
+  const x0 = 40 - Math.floor((wv + 3 + wu) / 2);
+  text(F7, val, x0, 23, { scale: 2 });
+  text(F3, u, x0 + wv + 3, 35, { scale: 2 });
+  scale(); hline(62);
+}
+function scaleRow(labels) {
+  text(F5, labels[0], ML, 54); text(F5, labels[1], 40, 54, { a: 'c' }); text(F5, labels[2], W - 3, 54, { a: 'r' });
+}
+const pages = {
+  overview,
+  boost: () => { detail('BOOST', 'PRESSURE', 'boost', () => {
+      bar(ML, W - 3, 47, 4, D.boost / 250); marker(ML + Math.round((W - 3 - ML) * D.boostTgt / 250), 45, 52);
+      scaleRow(['0', '125', '250']); });
+    row('boostTgt', 65); row('iat', 78); row('oilT', 91); },
+  lambda: () => { detail('LAMBDA', 'WIDEBAND', 'lambda', () => {
+      bar(ML, W - 3, 47, 4, (D.lambda - 0.8) / 0.4, { centre: true }); marker(40, 45, 52);
+      marker(ML + Math.round((W - 3 - ML) * (D.lambdaTgt - 0.8) / 0.4), 51, 52);
+      scaleRow(['0.80', '1.00', '1.20']); });
+    row('lambdaTgt', 65); row('stft', 78); row('boost', 91); },
+  oiltemp: () => { detail('OIL', 'TEMP', 'oilT', () => {
+      bar(ML, W - 3, 47, 4, (D.oilT - 40) / 110, { zoneFrom: (120 - 40) / 110 });
+      scaleRow(['40', '95', '150']); });
+    row('oilP', 65); row('clt', 78); row('tps', 91); }
+};
+// warnings: the matrix inverts (every dot lit) and the message is drawn in unlit dots
+const WARN = {
+  oilwarn: ['OIL PRESSURE', 'LOW', 'oilCan', D.oilPWarn.toFixed(1), 'bar', 'MIN ' + D.oilPLim.toFixed(1)],
+  oiltempe: ['OIL TEMP', 'HIGH', 'oilTemp', String(D.oilTWarn), '°C'],
+  clte: ['COOLANT TEMP', 'HIGH', 'coolant', String(D.cltWarn), '°C'],
+  knock: ['KNOCK', 'DETECTED', 'knock'], brake: ['BRAKE', 'CHECK', 'brake']
+};
+function warn([l1, l2, ic, val, u, lim]) {
+  fill(1);
+  const I = ICONS[ic];
+  if (val) {
+    icon(I.d, 40, 4 + Math.floor((28 - I.h) / 2), I.w, I.h, 0);
+    hline(35, 2, W - 3, 0);
+    text(F5, l1, 40, 40, { a: 'c', v: 0 }); text(F5, l2, 40, 50, { a: 'c', v: 0 });
+    hline(60, 2, W - 3, 0);
+    const wv = width(F7, val, 2), wu = width(F3, u, 2), x0 = 40 - Math.floor((wv + 3 + wu) / 2);
+    text(F7, val, x0, 65, { scale: 2, v: 0 }); text(F3, u, x0 + wv + 3, 77, { scale: 2, v: 0 });
+    if (lim) text(F5, lim, 40, 93, { a: 'c', v: 0 });
+  } else {
+    // no live value: icon, rule, message, rule, centred as one block
+    const top = 16;
+    icon(I.d, 40, top + Math.floor((36 - I.h) / 2), I.w, I.h, 0);
+    hline(top + 42, 2, W - 3, 0);
+    text(F5, l1, 40, top + 49, { a: 'c', v: 0 }); text(F5, l2, 40, top + 59, { a: 'c', v: 0 });
+    hline(top + 70, 2, W - 3, 0);
+  }
+}
+
+(pages[PAGE] || (() => warn(WARN[PAGE])))();
+
+// ---- paint ----
+const c = document.getElementById('c').getContext('2d');
+c.fillStyle = GROUND; c.fillRect(0, 0, 320, 420);
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { c.fillStyle = M[y * W + x] ? LIT : OFF; c.fillRect(x * PITCH, y * PITCH, DOT, DOT); }
+</script>
+</body>
+</html>

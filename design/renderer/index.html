@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minikss MMI variants</title>
+<style>
+  /* Audi Type from github.com/oneaudi/audi-type: Extended Bold for baked lettering, Screen Bold for live values */
+  @font-face { font-family: "ATX"; src: url("../../audi-type-font/AudiType-ExtendedBold_4.03.ttf"); }
+  @font-face { font-family: "ATX"; src: url("../../audi-type-font/AudiType-CyrGr-ExtendedBold.woff2"); unicode-range: U+0370-03FF; }
+  @font-face { font-family: "ATS"; src: url("../../audi-type-font/AudiTypeScreen-Bold.ttf"); }
+  @font-face { font-family: "ATS"; src: url("../../audi-type-font/AudiType-CyrGr-ExtendedBold.woff2"); unicode-range: U+0370-03FF; }
+  :root { --ground: #000; --ink: #ff0000; --track: #3a0000; }
+  html, body { margin: 0; background: var(--ground); }
+  svg { display: block; }
+  text { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<svg id="s" width="320" height="420" viewBox="0 0 320 420" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const INK = '#ff0000', TRACK = '#3a0000', BLACK = '#000';
+const q = new URLSearchParams(location.search);
+const V = q.get('v') || '1', P = q.get('p') || 'overview';
+
+// sample data (one place; every page reads from here)
+const D = {
+  boost: 152, boostTgt: 160, oilP: 3.2, oilT: 96, iat: 34, lambda: 0.95, lambdaTgt: 0.92,
+  stft: -3, eth: 30, clt: 88, tps: 42, rpm: 3000, oilPWarn: 1.0, oilPLim: 3.0
+};
+const fmt = {
+  boost: v => String(Math.round(v)), bar: v => v.toFixed(1), temp: v => String(Math.round(v)),
+  lambda: v => v.toFixed(2), pct: v => String(Math.round(v))
+};
+// row catalogue: label, value text, unit, bar fraction (0..1) or centre-scale marker
+const R = {
+  boost:    { l: 'Boost Pressure', v: fmt.boost(D.boost), u: 'kPa', f: D.boost / 250 },
+  boostTgt: { l: 'Boost Target',   v: fmt.boost(D.boostTgt), u: 'kPa', f: D.boostTgt / 250 },
+  oilP:     { l: 'Oil Pressure',   v: fmt.bar(D.oilP), u: 'bar', f: D.oilP / 8 },
+  oilT:     { l: 'Oil Temp',       v: fmt.temp(D.oilT), u: '°C', f: (D.oilT - 40) / 110 },
+  iat:      { l: 'Intake Temp',    v: fmt.temp(D.iat), u: '°C', f: D.iat / 80 },
+  lambda:   { l: 'Lambda',         v: fmt.lambda(D.lambda), u: 'λ', c: (D.lambda - 0.8) / 0.4 },
+  lambdaTgt:{ l: 'Lambda Target',  v: fmt.lambda(D.lambdaTgt), u: 'λ', c: (D.lambdaTgt - 0.8) / 0.4 },
+  stft:     { l: 'Short Term Trim',v: String(D.stft), u: '%', c: (D.stft + 25) / 50 },
+  eth:      { l: 'Ethanol',        v: fmt.pct(D.eth), u: '%', f: D.eth / 100 },
+  clt:      { l: 'Coolant Temp',   v: fmt.temp(D.clt), u: '°C', f: (D.clt - 40) / 90 },
+  tps:      { l: 'Throttle Pos',   v: fmt.pct(D.tps), u: '%', f: D.tps / 100 }
+};
+const PAGES = {
+  overview: { rows: ['boost', 'oilP', 'oilT', 'iat', 'lambda', 'eth'] },
+  boost:    { hero: 'boost',  rows: ['boostTgt', 'iat', 'oilT'], scale: [0, 100, 200], max: 250, tgt: D.boostTgt },
+  lambda:   { hero: 'lambda', rows: ['lambdaTgt', 'stft', 'boost'], centre: true, scale: ['0.80', '1.00', '1.20'], tgt: D.lambdaTgt },
+  oiltemp:  { hero: 'oilT',   rows: ['oilP', 'clt', 'tps'], scale: [40, 95, 150], min: 40, max: 150, red: 120 }
+};
+
+let out = '';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function t(x, y, s, size, o = {}) {
+  out += `<text x="${x}" y="${y}" font-family="${o.f || 'ATX'}" font-size="${size}" font-weight="700" fill="${o.fill || INK}" text-anchor="${o.a || 'start'}"${o.ls ? ` letter-spacing="${o.ls}"` : ''}>${esc(s)}</text>`;
+}
+function rect(x, y, w, h, fill = INK) { out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`; }
+function rule(y) { rect(20, y, 280, 3); }
+function header() { t(20, 47, 'Audi Sport MMI', 21); rule(60); }
+// segmented bar: n segments across w, lit up to frac; or a centre-scale marker when c is given
+function seg(x, y, w, h, n, frac, o = {}) {
+  const gap = o.gap ?? 2, sw = (w - gap * (n - 1)) / n;
+  const lit = Math.round(Math.max(0, Math.min(1, frac)) * n);
+  for (let i = 0; i < n; i++) {
+    const on = o.centre ? (i === Math.min(n - 1, Math.floor(frac * n))) : i < lit;
+    const zone = o.redFrom != null && i >= o.redFrom * n;
+    rect((x + i * (sw + gap)).toFixed(2), y, sw.toFixed(2), h, on ? INK : (zone ? '#6a0000' : TRACK));
+  }
+  if (o.centre) rect(x + w / 2 - 1, y - 3, 2, h + 6, INK);
+}
+function tick(x, y, h, fill = INK) { rect(x - 1, y, 2, h, fill); }
+
+// a value row: label left, live value right-aligned at x 264, unit left-aligned 6 px after it, one baseline
+function row(key, base, o = {}) {
+  const r = R[key];
+  t(20, base, r.l, o.ls || 17, { fill: o.fill });
+  t(264, base, r.v, o.vs || 32, { a: 'end', f: 'ATS', fill: o.fill });
+  t(270, base, r.u, o.us || 13, { fill: o.fill });
+}
+
+// ---------- icons (authored, 4 px strokes) ----------
+function oilCan(cx, cy, s, fill = INK) {
+  out += `<g transform="translate(${cx} ${cy}) scale(${s}) translate(-60 -30)" fill="none" stroke="${fill}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M30 24 H66 L100 13 L106 17 L80 46 H30 Z"/>
+    <path d="M30 28 L9 21 L6 29 L30 38"/>
+    <path d="M44 24 V15 M34 13 H54"/>
+    <path d="M110 30 C106 37 104 40 104 43 A6 6 0 0 0 116 43 C116 40 114 37 110 30 Z" fill="${fill}" stroke="none"/>
+  </g>`;
+}
+
+// ---------- variant 1: Klasik (the sample, finished) ----------
+function v1() {
+  header();
+  if (P === 'oilwarn') {
+    oilCan(160, 150, 1.55);
+    t(160, 248, 'OIL PRESSURE', 21, { a: 'middle' });
+    t(160, 276, 'LOW', 21, { a: 'middle' });
+    t(160, 344, `${D.oilPWarn.toFixed(1)}`, 50, { a: 'middle', f: 'ATS' });
+    t(160, 367, `bar  ·  min ${D.oilPLim.toFixed(1)}`, 13, { a: 'middle' });
+    rule(382);
+    t(160, 407, 'Tap to mute for 10 s', 12, { a: 'middle' });
+    return;
+  }
+  const pg = PAGES[P];
+  if (!pg.hero) {
+    pg.rows.forEach((k, i) => row(k, 99 + i * 48));
+  } else {
+    const h = R[pg.hero];
+    t(20, 98, h.l, 19);
+    t(20, 178, h.v, 80, { f: 'ATS' });
+    const hw = { boost: 175, lambda: 200, oilT: 115 }[pg.hero];
+    t(20 + hw + 8, 178, h.u, 21);
+    rule(200);
+    pg.rows.forEach((k, i) => row(k, 240 + i * 48));
+  }
+  rule(382);
+}
+
+// ---------- variant 2: Çubuklu (every value carries its scale) ----------
+function v2() {
+  header();
+  if (P === 'oilwarn') {
+    oilCan(160, 138, 1.45);
+    t(160, 228, 'OIL PRESSURE LOW', 19, { a: 'middle' });
+    t(20, 300, D.oilPWarn.toFixed(1), 56, { f: 'ATS' });
+    t(132, 300, 'bar', 19);
+    t(300, 300, `min ${D.oilPLim.toFixed(1)}`, 15, { a: 'end' });
+    seg(20, 316, 280, 14, 16, D.oilPWarn / 8);
+    tick(20 + 280 * D.oilPLim / 8, 310, 26);
+    t(20, 352, '0', 12); t(300, 352, '8 bar', 12, { a: 'end' });
+    t(160, 404, 'Tap to mute for 10 s', 12, { a: 'middle' });
+    return;
+  }
+  const pg = PAGES[P];
+  if (!pg.hero) {
+    pg.rows.forEach((k, i) => {
+      const b = 96 + i * 52, r = R[k];
+      row(k, b, { vs: 30 });
+      r.c != null ? seg(20, b + 10, 280, 5, 20, r.c, { centre: true }) : seg(20, b + 10, 280, 5, 20, r.f);
+    });
+  } else {
+    const h = R[pg.hero];
+    t(20, 98, h.l, 19);
+    t(20, 176, h.v, 80, { f: 'ATS' });
+    const hw = { boost: 175, lambda: 200, oilT: 115 }[pg.hero];
+    t(20 + hw + 8, 176, h.u, 21);
+    const by = 192;
+    if (pg.tgt) t(300, 98, 'tgt ' + (pg.centre ? pg.tgt.toFixed(2) : pg.tgt), 13, { a: 'end' });
+    if (pg.centre) {
+      seg(20, by, 280, 16, 20, R[pg.hero].c, { centre: true });
+      const tx = 20 + 280 * (pg.tgt - 0.8) / 0.4;
+      tick(tx, by - 4, 24);
+    } else {
+      seg(20, by, 280, 16, 20, h.f, { redFrom: pg.red ? (pg.red - pg.min) / (pg.max - pg.min) : null });
+      if (pg.tgt) tick(20 + 280 * pg.tgt / pg.max, by - 4, 24);
+    }
+    const sx = [20, 160, 300], sa = ['start', 'middle', 'end'];
+    pg.scale.forEach((s, i) => t(sx[i], by + 34, s, 12, { a: sa[i] }));
+    pg.rows.forEach((k, i) => {
+      const b = 268 + i * 46, r = R[k];
+      row(k, b, { vs: 28 });
+      r.c != null ? seg(20, b + 9, 280, 4, 20, r.c, { centre: true }) : seg(20, b + 9, 280, 4, 20, r.f);
+    });
+  }
+}
+
+// ---------- variant 3: Kırmızı Blok (the answer sits in a red field, knocked out in black) ----------
+function v3() {
+  if (P === 'oilwarn') {
+    rect(0, 0, 320, 420);
+    t(20, 47, 'Audi Sport MMI', 21, { fill: BLACK });
+    rect(20, 60, 280, 3, BLACK);
+    oilCan(160, 140, 1.5, BLACK);
+    t(20, 238, 'OIL PRESSURE', 25, { fill: BLACK });
+    t(20, 268, 'LOW', 25, { fill: BLACK });
+    t(20, 352, D.oilPWarn.toFixed(1), 72, { f: 'ATS', fill: BLACK });
+    t(150, 352, 'bar', 21, { fill: BLACK });
+    t(300, 352, `min ${D.oilPLim.toFixed(1)}`, 15, { a: 'end', fill: BLACK });
+    rect(20, 372, 280, 3, BLACK);
+    t(20, 400, 'Tap to mute for 10 s', 12, { fill: BLACK });
+    return;
+  }
+  header();
+  const pg = PAGES[P];
+  const heroKey = pg.hero || 'boost';
+  const rows = pg.hero ? pg.rows : pg.rows.filter(k => k !== 'boost');
+  const h = R[heroKey];
+  rect(0, 76, 320, 116);
+  t(20, 104, h.l, 17, { fill: BLACK });
+  t(20, 176, h.v, 72, { f: 'ATS', fill: BLACK });
+  const hw = { boost: 158, lambda: 180, oilT: 104 }[heroKey];
+  t(20 + hw + 8, 176, h.u, 21, { fill: BLACK });
+  if (pg.tgt) t(300, 104, (heroKey === 'lambda' ? 'tgt ' + D.lambdaTgt.toFixed(2) : 'tgt ' + D.boostTgt), 13, { a: 'end', fill: BLACK });
+  // five rows on the overview fill to the bottom of the visible area, so they carry no closing rule
+  const many = rows.length > 3, pitch = many ? 41 : 46, first = many ? 232 : 236;
+  rows.forEach((k, i) => row(k, first + i * pitch, { vs: many ? 28 : 30, ls: 16 }));
+  if (!many) rule(382);
+}
+
+({ 1: v1, 2: v2, 3: v3 })[V]();
+document.getElementById('s').innerHTML = out;
+</script>
+</body>
+</html>

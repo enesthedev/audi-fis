@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minikss MMI final</title>
+<style>
+  @font-face { font-family: "ATX"; src: url("../../audi-type-font/AudiType-ExtendedBold_4.03.ttf"); }
+  @font-face { font-family: "ATX"; src: url("../../audi-type-font/AudiType-CyrGr-ExtendedBold.woff2"); unicode-range: U+0370-03FF; }
+  @font-face { font-family: "ATS"; src: url("../../audi-type-font/AudiTypeScreen-Bold.ttf"); }
+  @font-face { font-family: "ATS"; src: url("../../audi-type-font/AudiType-CyrGr-ExtendedBold.woff2"); unicode-range: U+0370-03FF; }
+  html, body { margin: 0; background: #000; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<svg id="s" width="320" height="420" viewBox="0 0 320 420" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+// Variant 1 with red bands. Red #FF0000 (RGB565 0xF800 = 63488, the brightest red the panel has) on black;
+// the header and footer are solid red bands with black type, so the screen carries a large mass of red.
+// Warnings invert: red body, black bands. Every text is placed by its ink box (canvas measureText).
+const RED = '#ff0000', BLACK = '#000';
+const ML = 20, MR = 300;              // content edges (ink)
+const VAL_R = 262, UNIT_L = 270;      // value column right ink edge, unit column left ink edge
+const RULE_TOP = 60, RULE_BOT = 382, RULE_H = 3;   // band edges: header band 0..59, footer band 382..419
+const BAND_TEXT = 15;                 // footer type size
+const GAP = 24;                       // the one vertical step
+const PAGE = new URLSearchParams(location.search).get('p') || 'overview';
+
+// sample data, one place
+const D = { boost: 152, boostTgt: 160, oilP: 3.2, oilT: 96, iat: 34, lambda: 0.95, lambdaTgt: 0.92,
+            stft: -3, eth: 30, clt: 88, tps: 42, oilPWarn: 1.0, oilPLim: 3.0, oilTWarn: 140, cltWarn: 115 };
+const R = {
+  boost:    ['Boost Pressure', String(D.boost), 'kPa'],
+  boostTgt: ['Target', String(D.boostTgt), 'kPa'],
+  oilP:     ['Oil Pressure', D.oilP.toFixed(1), 'bar'],
+  oilT:     ['Oil Temp', String(D.oilT), '°C'],
+  iat:      ['Intake Temp', String(D.iat), '°C'],
+  lambda:   ['Lambda', D.lambda.toFixed(2), 'λ'],
+  lambdaTgt:['Target', D.lambdaTgt.toFixed(2), 'λ'],
+  stft:     ['Short Term Trim', String(D.stft), '%'],
+  eth:      ['Ethanol', String(D.eth), '%'],
+  clt:      ['Coolant Temp', String(D.clt), '°C'],
+  tps:      ['Throttle Pos', String(D.tps), '%']
+};
+const DATA = {
+  overview: { name: 'OVERVIEW', n: 1, rows: ['boost', 'oilP', 'oilT', 'iat', 'lambda', 'eth'] },
+  boost:    { name: 'BOOST', n: 2, hero: 'boost',  rows: ['boostTgt', 'iat', 'oilT'] },
+  lambda:   { name: 'LAMBDA', n: 3, hero: 'lambda', rows: ['lambdaTgt', 'stft', 'boost'] },
+  oiltemp:  { name: 'OIL TEMP', n: 4, hero: 'oilT',   rows: ['oilP', 'clt', 'tps'] }
+};
+const WARN = {
+  oilwarn:  { l1: 'OIL PRESSURE', l2: 'LOW', icon: 'oilCan', v: D.oilPWarn.toFixed(1), u: 'bar', lim: 'min ' + D.oilPLim.toFixed(1) },
+  oiltempe: { l1: 'OIL TEMP', l2: 'HIGH', icon: 'oilTemp', v: String(D.oilTWarn), u: '°C' },
+  clte:     { l1: 'COOLANT TEMP', l2: 'HIGH', icon: 'coolant', v: String(D.cltWarn), u: '°C' },
+  knock:    { l1: 'KNOCK', l2: 'DETECTED', icon: 'knock' },
+  brake:    { l1: 'BRAKE', l2: 'CHECK', icon: 'brake' }
+};
+
+// ---- measuring ----
+const ctx = document.createElement('canvas').getContext('2d');
+function m(s, size, fam = 'ATX') { ctx.font = `700 ${size}px ${fam}`; return ctx.measureText(s); }
+const capH = (size, fam = 'ATX') => m('H', size, fam).actualBoundingBoxAscent;
+const digH = (size, fam = 'ATS') => m('0', size, fam).actualBoundingBoxAscent;
+
+let out = '';
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// align: 'l' puts the ink's left edge on x, 'r' its right edge; returns the ink box
+function t(x, base, s, size, o = {}) {
+  const fam = o.f || 'ATX', mm = m(s, size, fam);
+  const ox = o.a === 'r' ? x - mm.actualBoundingBoxRight : o.a === 'c' ? x - (mm.actualBoundingBoxRight - mm.actualBoundingBoxLeft) / 2 : x + mm.actualBoundingBoxLeft;
+  out += `<text x="${ox.toFixed(2)}" y="${base}" font-family="${fam}" font-size="${size}" font-weight="700" fill="${o.fill || RED}">${esc(s)}</text>`;
+  return { l: ox - mm.actualBoundingBoxLeft, r: ox + mm.actualBoundingBoxRight, top: base - mm.actualBoundingBoxAscent };
+}
+function rect(x, y, w, h, fill) { out += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`; }
+// header and footer bands, edge to edge; type knocked out of the band, optically centred on its caps
+function frame(band, type, left, right) {
+  rect(0, 0, 320, RULE_TOP, band);
+  rect(0, RULE_BOT, 320, 420 - RULE_BOT, band);
+  t(ML, Math.round(RULE_TOP / 2 + capH(21) / 2), 'Audi Sport MMI', 21, { fill: type });
+  const fb = Math.round((RULE_BOT + 420) / 2 + capH(BAND_TEXT) / 2);
+  if (left) t(ML, fb, left, BAND_TEXT, { fill: type });
+  if (right) t(MR, fb, right, BAND_TEXT, { fill: type, a: 'r' });
+}
+function row(key, base) {
+  const [l, v, u] = R[key];
+  const lab = t(ML, base, l, 16);
+  const val = t(VAL_R, base, v, 34, { f: 'ATS', a: 'r' });
+  t(UNIT_L, base, u, 13);
+  if (val.l - lab.r < 12) console.warn('tight row', key, val.l - lab.r);
+}
+// rows centred between top and RULE_BOT: equal space above the first digits and below the last baseline
+function rows(keys, top, pitch) {
+  const dh = digH(34), span = pitch * (keys.length - 1);
+  const b0 = Math.round((RULE_BOT - span + top + dh) / 2);
+  keys.forEach((k, i) => row(k, b0 + i * pitch));
+}
+
+// ---- icons: one stroke weight (6), round joins ----
+const S = (ink, extra = '') => `fill="none" stroke="${ink}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" ${extra}`;
+const ICON = {
+  oilCan: ink => `<g ${S(ink)}><path d="M-30 -6 H6 L40 -17 L46 -13 L20 16 H-30 Z"/><path d="M-30 -2 L-51 -9 L-54 -1 L-30 8"/><path d="M-16 -6 V-15 M-26 -17 H-6"/></g>
+    <path d="M50 0 C46 7 44 10 44 13 A6 6 0 0 0 56 13 C56 10 54 7 50 0 Z" fill="${ink}"/>`,
+  oilTemp: ink => `<g ${S(ink)}><path d="M-38 -16 H-2 L32 -27 L38 -23 L12 6 H-38 Z"/><path d="M-38 -12 L-59 -19 L-62 -11 L-38 -2"/>
+    <path d="M-50 22 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/><path d="M-50 36 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/></g>
+    <g ${S(ink)}><path d="M46 -40 V-6"/><path d="M54 -36 H60 M54 -26 H60 M54 -16 H60"/></g><circle cx="46" cy="2" r="8" fill="${ink}"/>`,
+  coolant: ink => `<g ${S(ink)}><path d="M0 -44 V4"/><path d="M8 -40 H18 M8 -28 H18 M8 -16 H18"/>
+    <path d="M-48 26 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/><path d="M-48 40 q8 -7 16 0 t16 0 t16 0 t16 0 t16 0 t16 0"/></g>
+    <circle cx="0" cy="10" r="10" fill="${ink}"/>`,
+  knock: ink => `<g ${S(ink)}><path d="M-26 -2 H26 V30 H-26 Z"/><path d="M-26 8 H26 M-26 16 H26"/><path d="M-8 30 L-2 50 H2 L8 30"/>
+    <path d="M-4 -48 L8 -30 L-6 -24 L6 -10"/><path d="M-30 -40 L-20 -30 M30 -40 L20 -30"/></g>`,
+  brake: ink => `<g ${S(ink)}><circle r="30"/><path d="M-40 -28 A50 50 0 0 0 -40 28 M40 -28 A50 50 0 0 1 40 28"/><path d="M0 -17 V5"/></g>
+    <circle cy="15" r="4" fill="${ink}"/>`
+};
+// vertical ink extents of each icon in its own units (stroke included), used to fit it into a zone
+const ICON_Y = { oilCan: [-20, 22], oilTemp: [-43, 39], coolant: [-47, 43], knock: [-51, 53], brake: [-33, 33] };
+// fit the icon between y0 and y1 (centred, never above maxScale)
+function icon(name, y0, y1, maxScale, ink) {
+  const [a, b] = ICON_Y[name], s = Math.min(maxScale, (y1 - y0) / (b - a));
+  const cy = (y0 + y1) / 2 - s * (a + b) / 2;
+  out += `<g transform="translate(160 ${cy.toFixed(1)}) scale(${s.toFixed(3)})">${ICON[name](ink)}</g>`;
+}
+
+// ---- pages ----
+function dataPage(pg) {
+  frame(RED, BLACK, pg.name, pg.n + ' / 4');
+  if (!pg.hero) return rows(pg.rows, RULE_TOP, 50);
+  const [l, v, u] = R[pg.hero];
+  const labBase = Math.round(RULE_TOP + GAP + capH(19));
+  t(ML, labBase, l, 19);
+  const heroBase = Math.round(labBase + 20 + digH(80));
+  const hero = t(ML, heroBase, v, 80, { f: 'ATS' });
+  t(hero.r + 14, heroBase, u, 21);
+  const ruleY = heroBase + 20;
+  rect(ML, ruleY, MR - ML, RULE_H, RED);
+  rows(pg.rows, ruleY + RULE_H, 48);
+}
+function warnPage(w) {
+  rect(0, 0, 320, 420, RED);
+  frame(BLACK, RED, 'WARNING');
+  const top = RULE_TOP;
+  if (w.v) {
+    const b1 = top + 124 + Math.round(capH(25));
+    icon(w.icon, top + GAP, b1 - capH(25) - GAP, 1.25, BLACK);
+    t(ML, b1, w.l1, 25, { fill: BLACK });
+    t(ML, b1 + 34, w.l2, 25, { fill: BLACK });
+    const vb = RULE_BOT - GAP;
+    const val = t(ML, vb, w.v, 72, { f: 'ATS', fill: BLACK });
+    t(val.r + 10, vb, w.u, 21, { fill: BLACK });
+    if (w.lim) t(MR, vb, w.lim, 15, { a: 'r', fill: BLACK });
+  } else {
+    // no live value: icon and message centred in the frame
+    const b1 = top + 220 + Math.round(capH(25));
+    icon(w.icon, top + GAP + 16, b1 - capH(25) - GAP - 16, 1.5, BLACK);
+    t(ML, b1, w.l1, 25, { fill: BLACK });
+    t(ML, b1 + 34, w.l2, 25, { fill: BLACK });
+  }
+}
+
+Promise.all(['700 20px ATX', '700 20px ATS', '700 20px ATX λ'].map(f => document.fonts.load(f, 'λ0H'))).then(() => {
+  if (DATA[PAGE]) dataPage(DATA[PAGE]); else warnPage(WARN[PAGE]);
+  document.getElementById('s').innerHTML = out;
+});
+</script>
+</body>
+</html>
