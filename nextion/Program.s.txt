@@ -1,0 +1,106 @@
+// ===== Program.s - global degiskenler ve acilis ayarlari =====
+// --- Veri deposu: MCU'dan gelen son degerler (sayfa degisince kaybolmaz) ---
+// g_map: manifold mutlak basinci (kPa)
+int g_map=0
+// g_oilp: yag basinci (bar*10)
+int g_oilp=0
+// g_oilt: yag sicakligi (C)
+int g_oilt=0
+// g_iat: emme havasi sicakligi (C)
+int g_iat=0
+// g_wbo: olculen lambda (lambda*100)
+int g_wbo=0
+// g_eth: etanol icerigi
+int g_eth=0
+// g_clt: motor suyu sicakligi (C)
+int g_clt=0
+// g_knock: vuruntu girisi (kth ve ustu = vuruntu var)
+int g_knock=0
+// g_rpm: motor devri (rpm)
+int g_rpm=0
+// g_bsttgt: hedef boost (kPa, ESP bagil gonderir: mutlak hedef = g_bsttgt + g_baro)
+int g_bsttgt=0
+// g_baro: atmosfer basinci (kPa)
+int g_baro=0
+// g_lcorr: lambda yakit duzeltmesi
+int g_lcorr=0
+// g_wbotgt: hedef lambda (lambda*100)
+int g_wbotgt=0
+// g_tps: gaz kelebegi konumu
+int g_tps=0
+// g_ign: atesleme avansi (derece BTDC*10)
+int g_ign=0
+// g_dwell: bobin sarj suresi (ms*100)
+int g_dwell=0
+// g_batt: aku voltaji (V*10), g_cel: check engine (0 = yok), g_emutemp: ECU sicakligi (C)
+// (her sayfada gizli batt/cel/emutemp bilesenlerinden; page_warn uyarilari icin)
+int g_batt=0,g_cel=0,g_emutemp=0
+// --- Alarm durumu ---
+// c1: dusuk yag basinci sayaci (tick=100 ms, 5 tick = alarm)
+int c1=0
+// c3: yuksek su sicakligi sayaci (>112 C)
+int c3=0
+// c4: yuksek yag sicakligi sayaci (>135 C)
+int c4=0
+// c5: motor soguk sayaci (su <70 C, 20 tick = 2 sn sonra ENGINE COLD)
+int c5=0
+// warm: su bir kez 70 C'ye ulasti (1 olunca guc kesilene kadar ENGINE COLD bir daha gelmez)
+int warm=0
+// lim: devre gore izin verilen min yag basinci (bar*10)
+int lim=0
+// kacc: vuruntu sizdiran integratoru (0..40, 20 ve ustu = alarm)
+int kacc=0
+// kth: vuruntu esigi (g_knock bu degere esit/buyukse vuruntu sayilir)
+int kth=1
+// newal: bu tick'te tespit edilen alarm (0=yok, 1 yag basinci, 2 vuruntu, 3 su, 4 genel uyari, 5 yag sicakligi, 6 motor soguk)
+int newal=0
+// alarm: kilitlenmis (aktif) alarm
+int alarm=0
+// shown: en son sayfasi acilmis alarm (degisim tespiti icin)
+int shown=0
+// --- Genel uyari (page_warn, alarm 4) ---
+// wnew: bu tick'teki uyari kodu, wlast: sayilan kod, cw: ayni kodun surdugu tick (10 = aktif)
+// wcode: aktif uyari kodu (page_warn yazisi), wshow: page_warn'da su an yazili kod
+// 1 OVERBOOST, 2 LEAN / UNDER BOOST, 3 BATTERY LOW, 4 VOLTAGE HIGH, 5 CHECK ENGINE, 6 ECU TEMP HIGH, 7 INTAKE AIR HOT
+int wnew=0,wlast=0,cw=0,wcode=0,wshow=0
+// home: alarm bitince donulecek veri sayfasi (1..4)
+int home=1
+// hold: alarm ekraninin minimum gosterim suresi (tick, 30 = 3 sn)
+int hold=0
+// snz: alarm onayi sonrasi erteleme sayaci (tick, 100 = 10 sn)
+int snz=0
+// --- Sayfa gecisi (tm_fadein): ekran tamamen kararmaz, 100 -> 40 -> yeni sayfa -> 100 ---
+// fpage: gecilecek sayfa (fout=1 iken tm_fadein 40'a inince page fpage)
+int fpage=0
+// fout: 1 = cikis animasyonu suruyor
+int fout=0
+// --- ESP'ye sayfa bildirimi: ekran gercek sayfasini hic soylemez, hep "page 1" der ---
+// (ESP page 1'de sanirsa tum degerleri gonderir). printh 66 01 FF FF FF = Nextion "current page = 1" cevabi.
+// p1cnt: tm_warn/tm_anim tick sayaci, ~1 sn'de bir bildirimi tekrarlar
+int p1cnt=0
+// --- Lambda durumu (v4): wbo kutusunda deger yerine WAIT / ERR / -.-- / LEAN / RICH ---
+// g_pw: enjektor suresi (ms*100, ESP 50 ms'de bir gonderir; 0 = gaz kesik / yakit kesme / motor duruyor)
+int g_pw=0
+// lwt: ekran acildiktan sonraki tm_warn tick sayaci (100 ms), 300'de (30 sn) durur; motor durunca sifirlanmaz
+// 160 ile baslar: splash (~16 sn) onceden sayilmis olur, WAIT kontak acilisindan ~30 sn sonra biter
+int lwt=160
+// lst: gosterilen durum (0 deger, 1 WAIT, 2 ERR, 3 -.--, 4 LEAN, 5 RICH). Acilis WAIT ile baslar (ilk 0.3 sn deger gorunmesin)
+int lst=1
+// lcand: aday durum, ldb: adayin surdugu tick (3 = lst olur, titreme onlemi)
+int lcand=1
+int ldb=0
+// lsh: overview/lamda'da su an ekranda olan durum (-1 = bilinmiyor, Preinitialize yazar)
+int lsh=-1
+// lsv: lmtx'e en son yazilan lambda degeri (-1 = yeniden yaz)
+int lsv=-1
+// sys0..sys2: gecici/genel amacli degiskenler
+// (Editor 1.68.2'de yerlesik degil: bu satir silinirse derleme "Invalid Variables: sys0" hatasi verir)
+int sys0=0,sys1=0,sys2=0
+// --- Acilis ayarlari ---
+// bkcmd=0: MCU'ya hata/onay cevabi gonderme
+bkcmd=0
+baud=115200
+// en yuksek parlaklik 80
+dim=80
+recmod=0
+page page_splash

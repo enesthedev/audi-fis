@@ -1,0 +1,24 @@
+// tm_fadein - tum sayfalarda ayni (tim=50). Ekran hic tamamen kararmaz (en az %40).
+// En yuksek parlaklik 80.
+// fout=1: cikis 80 -> 60 -> 40 (0.1 sn), sonra page fpage
+// fout=0: giris 40 -> 55 -> 70 -> 80 (0.15 sn; Postinitialize baslatir)
+// dims burada yazilmaz (EEPROM asinmasi); kalici deger splash sonunda kaydedilir
+if(fout==1)
+{
+  dim-=20
+  if(dim<=40)
+  {
+    dim=40
+    fout=0
+    tm_fadein.en=0
+    page fpage
+  }
+}else
+{
+  dim+=15
+  if(dim>=80)
+  {
+    dim=80
+    tm_fadein.en=0
+  }
+}

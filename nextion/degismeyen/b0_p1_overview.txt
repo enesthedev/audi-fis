@@ -1,0 +1,5 @@
+// b0 Touch Press - page_overview -> page_boost
+// yumusak gecis: tm_fadein ekrani %40'a indirip sayfayi degistirir
+fpage=2
+fout=1
+tm_fadein.en=1

@@ -1,0 +1,63 @@
+// Preinitialize - page_overview (id 1)
+// son bilinen degerleri sayfa cizilmeden once geri yukle: ekranda bir an '0' gorunmez
+// (parlaklik burada degismez; gecis %40'ta cizilir, tm_fadein 80'e acar)
+map.val=g_map
+oilp.val=g_oilp
+oilt.val=g_oilt
+iat.val=g_iat
+wbo.val=g_wbo
+eth.val=g_eth
+clt.val=g_clt
+knock.val=g_knock
+rpm.val=g_rpm
+bsttgt.val=g_bsttgt
+baro.val=g_baro
+wbotgt.val=g_wbotgt
+batt.val=g_batt
+cel.val=g_cel
+emutemp.val=g_emutemp
+pw.val=g_pw
+// lambda durumu sayfa cizilmeden once (lsh=-1: blok her zaman calisir)
+lsh=-1
+lsv=-1
+// ===== Lambda gosterimi: lmtx HER ZAMAN gorunur, vis kullanilmaz (vis tam ekran p0'i yeniden cizdiriyordu) =====
+// wbo sadece veri tutucu (y=465). lst==0: deger lmtx'e "0.95" bicimde yazilir, sadece degisince.
+if(lst==0)
+{
+  if(g_wbo!=lsv)
+  {
+    lsv=g_wbo
+    lsh=0
+    sys0=g_wbo/100
+    covx sys0,va0.txt,0,0
+    va0.txt+="."
+    sys0=g_wbo%100
+    if(sys0<10)
+    {
+      va0.txt+="0"
+    }
+    covx sys0,va1.txt,0,0
+    va0.txt+=va1.txt
+    lmtx.txt=va0.txt
+  }
+}else if(lst!=lsh)
+{
+  lsh=lst
+  lsv=-1
+  if(lst==1)
+    {
+      lmtx.txt="WAIT"
+    }else if(lst==2)
+    {
+      lmtx.txt="ERR"
+    }else if(lst==3)
+    {
+      lmtx.txt="-.--"
+    }else if(lst==4)
+    {
+      lmtx.txt="LEAN"
+    }else
+    {
+      lmtx.txt="RICH"
+    }
+}

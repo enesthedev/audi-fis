@@ -1,0 +1,6 @@
+// Postinitialize - sayfa 1..12 hepsi ayni
+// parlakligi 90'a yumusak ac (gecisten geldiyse 40 -> 90, 4 adim x 50 ms)
+tm_fadein.tim=50
+tm_fadein.en=1
+// ESP'ye gercek sayfa degil hep 'page 1' bildirilir (ESP page 1'de tum degerleri gonderir)
+printh 66 01 FF FF FF

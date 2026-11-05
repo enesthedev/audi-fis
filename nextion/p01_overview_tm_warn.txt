@@ -1,0 +1,423 @@
+// tm_warn (tim=100, en=1) - page_overview (id 1)
+// ===== (a) SYNC: bu sayfadaki bilesenlerden veri deposuna =====
+g_map=map.val
+g_oilp=oilp.val
+g_oilt=oilt.val
+g_iat=iat.val
+g_wbo=wbo.val
+g_eth=eth.val
+g_clt=clt.val
+g_knock=knock.val
+g_rpm=rpm.val
+g_bsttgt=bsttgt.val
+g_baro=baro.val
+g_wbotgt=wbotgt.val
+g_batt=batt.val
+g_cel=cel.val
+g_emutemp=emutemp.val
+g_pw=pw.val
+// ===== Lambda durumu (lst): 0 deger, 1 WAIT, 2 ERR, 3 -.--, 4 LEAN, 5 RICH =====
+// lwt: ekran acildiktan sonraki tm_warn tick sayaci (100 ms), 300'de (30 sn) durur; motor durunca sifirlanmaz
+if(lwt<300)
+{
+  lwt++
+}
+// aday durum (oncelik sirasiyla) sys1'e; cel bit 3 (8) = EMU ERR_WBO
+sys0=g_cel&8
+if(lwt<300)
+{
+  sys1=1
+}else if(sys0!=0)
+{
+  sys1=2
+}else if(g_pw==0)
+{
+  // enjektor suresi 0: gaz kesik / yakit kesme / motor duruyor
+  sys1=3
+}else if(g_wbo>=160)
+{
+  // lambda 1.60 ve ustu (AFR 23.5): serbest hava / sensor hazir degil
+  sys1=4
+}else if(g_wbo<65)
+{
+  // lambda 0.65 alti (AFR 9.6)
+  sys1=5
+}else
+{
+  sys1=0
+}
+// titreme onlemi: ayni aday 3 tick (0.3 sn) surerse gosterilen durum (lst) olur
+if(sys1!=lcand)
+{
+  lcand=sys1
+  ldb=0
+}
+if(lcand!=lst)
+{
+  ldb++
+  if(ldb>=3)
+  {
+    lst=lcand
+    ldb=0
+  }
+}else
+{
+  ldb=0
+}
+// ===== Lambda gosterimi: lmtx HER ZAMAN gorunur, vis kullanilmaz (vis tam ekran p0'i yeniden cizdiriyordu) =====
+// wbo sadece veri tutucu (y=465). lst==0: deger lmtx'e "0.95" bicimde yazilir, sadece degisince.
+if(lst==0)
+{
+  if(g_wbo!=lsv)
+  {
+    lsv=g_wbo
+    lsh=0
+    sys0=g_wbo/100
+    covx sys0,va0.txt,0,0
+    va0.txt+="."
+    sys0=g_wbo%100
+    if(sys0<10)
+    {
+      va0.txt+="0"
+    }
+    covx sys0,va1.txt,0,0
+    va0.txt+=va1.txt
+    lmtx.txt=va0.txt
+  }
+}else if(lst!=lsh)
+{
+  lsh=lst
+  lsv=-1
+  if(lst==1)
+    {
+      lmtx.txt="WAIT"
+    }else if(lst==2)
+    {
+      lmtx.txt="ERR"
+    }else if(lst==3)
+    {
+      lmtx.txt="-.--"
+    }else if(lst==4)
+    {
+      lmtx.txt="LEAN"
+    }else
+    {
+      lmtx.txt="RICH"
+    }
+}
+// ===== ESP'ye sabit sayfa bildirimi: ~1 sn'de bir "page 1" (ESP sorsa/kacirsa da hep page 1 sanir) =====
+p1cnt++
+if(p1cnt>=10)
+{
+  p1cnt=0
+  printh 66 01 FF FF FF
+}
+// ===== (b) Yag basinci: devre gore esik + 85 C referansli kompanzasyon =====
+if(g_rpm>500)
+{
+  // lim = rpm/100 (bar*10), en fazla 30 (3.0 bar)
+  lim=g_rpm/100
+  if(lim>30)
+  {
+    lim=30
+  }
+  if(g_oilt>85)
+  {
+    // sicak yag: esigi 85 C ustu her derece icin %1 dusur, en fazla %40
+    sys0=g_oilt-85
+    if(sys0>40)
+    {
+      sys0=40
+    }
+    // lim=lim*(100-fark)/100 (soldan saga: once carp, sonra bol)
+    sys0=100-sys0
+    lim=lim*sys0/100
+  }
+  // sayaclar 100'de doyar (tasma olmasin); kontrol sadece arttiginda
+  if(g_oilp<lim)
+  {
+    c1++
+    if(c1>100)
+    {
+      c1=100
+    }
+  }else
+  {
+    c1=0
+  }
+}else
+{
+  // motor durmus: yag basinci alarmi yok
+  c1=0
+}
+// ===== (c) Su ve yag sicakligi gecikmesi =====
+if(g_clt>112)
+{
+  c3++
+  if(c3>100)
+  {
+    c3=100
+  }
+}else
+{
+  c3=0
+}
+if(g_oilt>135)
+{
+  c4++
+  if(c4>100)
+  {
+    c4=100
+  }
+}else
+{
+  c4=0
+}
+// ===== Motor soguk: su 70 C'ye ulasana kadar ENGINE COLD (en dusuk oncelik) =====
+// Bir kez 70 C gorulunce warm=1 olur ve guc kesilene kadar bir daha gelmez (rolantide 68-70 arasi gidip gelmesin).
+// 2 sn gecikme: acilista MCU verisi gelmeden g_clt=0 iken sicak motorda sayfa yanip sonmesin.
+if(warm==0)
+{
+  if(g_clt>=70)
+  {
+    warm=1
+    c5=0
+  }else
+  {
+    c5++
+    if(c5>100)
+    {
+      c5=100
+    }
+  }
+}
+// ===== (d) Vuruntu: sizdiran integrator =====
+if(g_rpm>2000)
+{
+  if(g_knock>=kth)
+  {
+    kacc+=2
+    if(kacc>40)
+    {
+      kacc=40
+    }
+  }else if(kacc>0)
+  {
+    kacc--
+  }
+}else
+{
+  kacc=0
+}
+// ===== (d2) Genel uyarilar (page_warn) =====
+// wnew: bu tick'teki en onemli uyari kodu (son yazilan kazanir, 1 en onemli):
+// 1 OVERBOOST, 2 LEAN / UNDER BOOST, 3 BATTERY LOW, 4 VOLTAGE HIGH, 5 CHECK ENGINE, 6 ECU TEMP, 7 INTAKE AIR
+// Ayni kod 10 tick (1 sn) surerse aktif olur (cw sayaci, kod degisirse 1'den baslar).
+wnew=0
+if(g_iat>60)
+{
+  wnew=7
+}
+if(g_emutemp>80)
+{
+  wnew=6
+}
+if(g_cel!=0)
+{
+  wnew=5
+}
+if(g_rpm>500)
+{
+  // aku: sadece motor calisirken (marsta dusuk voltaj normal); g_batt=0 = ESP'den henuz veri yok
+  if(g_batt<120)
+  {
+    if(g_batt>0)
+    {
+      wnew=3
+    }
+  }else if(g_batt>155)
+  {
+    wnew=4
+  }
+}
+if(g_map>150)
+{
+  // fakir karisim: hedef lambda biliniyorsa (acilista g_wbotgt=0 iken uyari yok)
+  if(g_wbotgt>0)
+  {
+    sys0=g_wbotgt+8
+    if(g_wbo>sys0)
+    {
+      // sadece gecerli olcumde: lst 0 (deger) veya 4 (LEAN). WAIT / ERR / yakit kesimi (-.--) sirasinda uyari yok
+      if(lst==0)
+      {
+        wnew=2
+      }
+      if(lst==4)
+      {
+        wnew=2
+      }
+    }
+  }
+}
+if(g_bsttgt>0)
+{
+  // hedef biliniyorsa mutlak hedef (baro + bsttgt) + 30 kPa ustu (acilista g_bsttgt=0 iken sadece 240 kPa siniri)
+  sys0=g_bsttgt+g_baro+30
+  if(g_map>sys0)
+  {
+    wnew=1
+  }
+}
+if(g_map>240)
+{
+  wnew=1
+}
+if(wnew>0)
+{
+  if(wnew==wlast)
+  {
+    cw++
+    if(cw>100)
+    {
+      cw=100
+    }
+  }else
+  {
+    wlast=wnew
+    cw=1
+  }
+}else
+{
+  wlast=0
+  cw=0
+}
+// ===== (e) Oncelik: son yazilan kazanir, 1 en acil =====
+// 1 yag basinci, 2 vuruntu, 3 su sicakligi, 4 genel uyari (page_warn), 5 yag sicakligi, 6 motor soguk
+newal=0
+if(c5>=20)
+{
+  newal=6
+}
+if(c4>=5)
+{
+  newal=5
+}
+if(cw>=10)
+{
+  newal=4
+  wcode=wlast
+}
+if(c3>=5)
+{
+  newal=3
+}
+if(kacc>=20)
+{
+  newal=2
+}
+if(c1>=5)
+{
+  newal=1
+}
+// ===== (f) Kilitle / yukselt / birak =====
+if(hold>0)
+{
+  hold--
+}
+if(newal>0)
+{
+  if(alarm==0)
+  {
+    // yeni alarm: donus sayfasini kaydet (veri sayfalari 1..5, 5 = page_ign)
+    home=dp
+    if(home>5)
+    {
+      // alarm sayfalari 6..12 -> 4
+      home=4
+    }
+    alarm=newal
+    hold=30
+  }else if(newal<alarm)
+  {
+    // daha acil alarma yuksel (erteleme iptal: hemen goster)
+    alarm=newal
+    hold=30
+    snz=0
+  }else if(newal>alarm)
+  {
+    // acil alarm bitti, daha hafif olan suruyor (or. yag basinci duzeldi, motor hala soguk):
+    // min. sure dolunca ona in
+    if(hold==0)
+    {
+      alarm=newal
+      hold=30
+    }
+  }
+}else if(hold==0)
+{
+  // kosul yok ve min. sure doldu: birak, ertelemeyi temizle
+  alarm=0
+  snz=0
+}
+// ===== Erteleme (b1 onayi: snz=100 = 10 sn) =====
+// snz>0 iken shown==alarm oldugu icin ayni alarm sayfasi acilmaz.
+// Sure yeni bittiyse ve alarm hala aktifse shown=0 -> alarm sayfasi geri gelir.
+if(snz>0)
+{
+  snz--
+  if(snz==0)
+  {
+    if(alarm>0)
+    {
+      shown=0
+    }
+  }
+}
+// ===== (g) Sayfa degisimi sadece durum degisince =====
+// Gecis yumusak: fpage hedefi yazilir, tm_fadein ekrani %40'a indirip sayfayi degistirir
+if(alarm!=shown)
+{
+  shown=alarm
+  if(alarm==0)
+  {
+    // alarm bitti: alarm sayfasindaysak (6..12) kayitli veri sayfasina don
+    if(dp>5)
+    {
+      fpage=home
+      fout=1
+      tm_fadein.en=1
+    }
+  }else
+  {
+    if(alarm==1)
+    {
+      fpage=10
+    }
+    if(alarm==2)
+    {
+      fpage=6
+    }
+    if(alarm==3)
+    {
+      fpage=8
+    }
+    if(alarm==4)
+    {
+      fpage=12
+    }
+    if(alarm==5)
+    {
+      fpage=7
+    }
+    if(alarm==6)
+    {
+      fpage=11
+    }
+    if(fpage!=dp)
+    {
+      fout=1
+      tm_fadein.en=1
+    }
+  }
+}

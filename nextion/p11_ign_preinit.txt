@@ -1,0 +1,34 @@
+// Preinitialize - page_ign (id 5)
+// son bilinen degerleri sayfa cizilmeden once geri yukle: ekranda bir an '0' gorunmez
+// (parlaklik burada degismez; gecis %40'ta cizilir, tm_fadein 80'e acar)
+ign.val=g_ign
+dwell.val=g_dwell
+map.val=g_map
+rpm.val=g_rpm
+oilp.val=g_oilp
+oilt.val=g_oilt
+clt.val=g_clt
+knock.val=g_knock
+bsttgt.val=g_bsttgt
+baro.val=g_baro
+wbo.val=g_wbo
+wbotgt.val=g_wbotgt
+iat.val=g_iat
+batt.val=g_batt
+cel.val=g_cel
+emutemp.val=g_emutemp
+pw.val=g_pw
+// ===== Gosterge: j0 = atesleme avansi 0..40 derece (x10) -> 0..100 =====
+sys1=g_ign/4
+if(sys1<0)
+{
+  sys1=0
+}
+if(sys1>100)
+{
+  sys1=100
+}
+if(j0.val!=sys1)
+{
+  j0.val=sys1
+}

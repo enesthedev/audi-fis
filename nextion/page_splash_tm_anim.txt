@@ -1,0 +1,132 @@
+// tm_anim (tim=80) - page_splash: 4 logo sirayla, kare kare acilip kapanir (parlaklik sabit 80)
+// Her logonun kendi resim bileseni var (logo kutusu kadar): p_audi, p_ecu, p_gtech, p_hipo
+// Kare resimleri ID 11..70: logo basina 15 parlaklik seviyesi, ID = 11 + 15*logo + seviye-1
+// Her logo 51 tick x 80 ms: 0..14 acilis (1.2 sn), 14..32 tam (1.5 sn), 33..46 kapanis (ayni kareler ters), 47..50 karanlik
+// sys0 = logo sirasi (0..3), sys1 = logo icindeki adim (0..50)
+sys0=v_frame.val/51
+sys1=v_frame.val%51
+if(sys0>3)
+{
+  // 4 logo bitti: dur, parlakligi 80 kaydet
+  tm_anim.en=0
+  dims=80
+  // ilk sayfa diger gecisler gibi %40'ta cizilir, tm_fadein 0.15 sn'de 80'e acar (ekran zaten siyah)
+  dim=40
+  // acilis sayfasi su sicakligina gore (clt splash'te gizli, MCU animasyon sirasinda yazar)
+  g_clt=clt.val
+  if(g_clt<70)
+  {
+    // motor soguk (veya veri yok): overview atlanir, ENGINE COLD kilitli baslar
+    c5=20
+    alarm=6
+    shown=6
+    home=1
+    hold=30
+    page page_cold
+  }else
+  {
+    warm=1
+    c5=0
+    page 1
+  }
+}
+// sys2 = resim ID = 10 + 15*logo + seviye (seviye 1..15); karanlik adimlarda 0
+// (Nextion'da sadece sys0..sys2 var)
+sys2=sys0*15
+sys2+=10
+if(sys1<=14)
+{
+  sys2+=sys1
+  sys2+=1
+}else if(sys1<=32)
+{
+  sys2+=15
+}else if(sys1<=46)
+{
+  sys2+=47
+  sys2-=sys1
+}else
+{
+  sys2=0
+}
+if(sys0==0)
+{
+  if(sys2>0)
+  {
+    if(p_audi.pic!=sys2)
+    {
+      p_audi.pic=sys2
+    }
+  }
+  if(sys1==0)
+  {
+    vis p_audi,1
+  }
+  if(sys1==47)
+  {
+    vis p_audi,0
+  }
+}
+if(sys0==1)
+{
+  if(sys2>0)
+  {
+    if(p_ecu.pic!=sys2)
+    {
+      p_ecu.pic=sys2
+    }
+  }
+  if(sys1==0)
+  {
+    vis p_ecu,1
+  }
+  if(sys1==47)
+  {
+    vis p_ecu,0
+  }
+}
+if(sys0==2)
+{
+  if(sys2>0)
+  {
+    if(p_gtech.pic!=sys2)
+    {
+      p_gtech.pic=sys2
+    }
+  }
+  if(sys1==0)
+  {
+    vis p_gtech,1
+  }
+  if(sys1==47)
+  {
+    vis p_gtech,0
+  }
+}
+if(sys0==3)
+{
+  if(sys2>0)
+  {
+    if(p_hipo.pic!=sys2)
+    {
+      p_hipo.pic=sys2
+    }
+  }
+  if(sys1==0)
+  {
+    vis p_hipo,1
+  }
+  if(sys1==47)
+  {
+    vis p_hipo,0
+  }
+}
+// ESP'ye "page 1" bildirimini ~1 sn'de bir tekrarla (12 x 80 ms)
+p1cnt++
+if(p1cnt>=12)
+{
+  p1cnt=0
+  printh 66 01 FF FF FF
+}
+// sonraki adim
+v_frame.val++

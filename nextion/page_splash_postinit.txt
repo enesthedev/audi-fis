@@ -1,0 +1,13 @@
+// Postinitialize - page_splash (id 0)
+// logolar gizli baslar (sayfa dim=0 iken cizildi), zemin siyah; parlaklik sabit 80 (en yuksek)
+vis p_audi,0
+vis p_ecu,0
+vis p_gtech,0
+vis p_hipo,0
+dim=80
+// animasyonu bastan baslat
+v_frame.val=0
+tm_anim.tim=80
+tm_anim.en=1
+// ESP'ye gercek sayfa degil hep 'page 1' bildirilir (splash'te de tum degerler, ozellikle clt gelsin)
+printh 66 01 FF FF FF

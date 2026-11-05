@@ -1,0 +1,18 @@
+// Preinitialize - page_clte (id 8)
+// son bilinen degerleri sayfa cizilmeden once geri yukle: ekranda bir an '0' gorunmez
+// (parlaklik burada degismez; gecis %40'ta cizilir, tm_fadein 80'e acar)
+oilp.val=g_oilp
+clt.val=g_clt
+oilt.val=g_oilt
+knock.val=g_knock
+rpm.val=g_rpm
+map.val=g_map
+bsttgt.val=g_bsttgt
+baro.val=g_baro
+wbo.val=g_wbo
+wbotgt.val=g_wbotgt
+iat.val=g_iat
+batt.val=g_batt
+cel.val=g_cel
+emutemp.val=g_emutemp
+pw.val=g_pw

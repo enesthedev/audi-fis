@@ -1,0 +1,5 @@
+// b0 Touch Press - page_lamda -> page_oiltemp
+// yumusak gecis: tm_fadein ekrani %40'a indirip sayfayi degistirir
+fpage=4
+fout=1
+tm_fadein.en=1

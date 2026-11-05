@@ -1,0 +1,86 @@
+// Preinitialize - page_warn (id 12)
+// son bilinen degerleri sayfa cizilmeden once geri yukle: ekranda bir an '0' gorunmez
+// (parlaklik burada degismez; gecis %40'ta cizilir, tm_fadein 80'e acar)
+oilp.val=g_oilp
+oilt.val=g_oilt
+clt.val=g_clt
+knock.val=g_knock
+rpm.val=g_rpm
+map.val=g_map
+bsttgt.val=g_bsttgt
+baro.val=g_baro
+wbo.val=g_wbo
+wbotgt.val=g_wbotgt
+iat.val=g_iat
+batt.val=g_batt
+cel.val=g_cel
+emutemp.val=g_emutemp
+pw.val=g_pw
+// uyari resmi cizimden once
+wshow=wcode
+if(wcode>0)
+{
+  sys0=wcode+72
+  p0.pic=sys0
+}
+// canli deger: sadece kodun bileseni gorunur
+vis wvn,0
+vis wvx1,0
+vis wvx2,0
+if(wcode==1)
+{
+  vis wvn,1
+}else if(wcode==2)
+{
+  vis wvx2,1
+}else if(wcode==3)
+{
+  vis wvx1,1
+}else if(wcode==4)
+{
+  vis wvx1,1
+}else if(wcode==6)
+{
+  vis wvn,1
+}else if(wcode==7)
+{
+  vis wvn,1
+}
+// ===== page_warn canli deger =====
+if(wcode==1)
+{
+  if(wvn.val!=g_map)
+  {
+    wvn.val=g_map
+  }
+}else if(wcode==2)
+{
+  if(wvx2.val!=g_wbo)
+  {
+    wvx2.val=g_wbo
+  }
+}else if(wcode==3)
+{
+  if(wvx1.val!=g_batt)
+  {
+    wvx1.val=g_batt
+  }
+}else if(wcode==4)
+{
+  if(wvx1.val!=g_batt)
+  {
+    wvx1.val=g_batt
+  }
+}else if(wcode==6)
+{
+  if(wvn.val!=g_emutemp)
+  {
+    wvn.val=g_emutemp
+  }
+}else if(wcode==7)
+{
+  if(wvn.val!=g_iat)
+  {
+    wvn.val=g_iat
+  }
+}

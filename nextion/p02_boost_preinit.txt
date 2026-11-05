@@ -1,0 +1,38 @@
+// Preinitialize - page_boost (id 2)
+// son bilinen degerleri sayfa cizilmeden once geri yukle: ekranda bir an '0' gorunmez
+// (parlaklik burada degismez; gecis %40'ta cizilir, tm_fadein 80'e acar)
+map.val=g_map
+oilt.val=g_oilt
+iat.val=g_iat
+oilp.val=g_oilp
+clt.val=g_clt
+knock.val=g_knock
+rpm.val=g_rpm
+bsttgt.val=g_bsttgt
+baro.val=g_baro
+wbo.val=g_wbo
+wbotgt.val=g_wbotgt
+batt.val=g_batt
+cel.val=g_cel
+emutemp.val=g_emutemp
+pw.val=g_pw
+// ===== Hedef satiri: mutlak hedef = baro + bsttgt (ESP bsttgt'yi bagil gonderir) =====
+sys2=g_bsttgt+g_baro
+if(btabs.val!=sys2)
+{
+  btabs.val=sys2
+}
+// ===== Gosterge: j0 = map 0..250 kPa -> 0..100 =====
+sys1=g_map*100/250
+if(sys1<0)
+{
+  sys1=0
+}
+if(sys1>100)
+{
+  sys1=100
+}
+if(j0.val!=sys1)
+{
+  j0.val=sys1
+}

@@ -1,0 +1,3 @@
+// Preinitialize - sayfa 0..9 hepsi ayni
+// sayfa karanlik acilir, Postinitialize/tm_fadein parlakligi geri getirir
+dim=0
